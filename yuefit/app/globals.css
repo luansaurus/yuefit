@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme {
+  /* Cores de fundo (Dark Mode por predefinição) */
+  --color-background: #09090b; 
+  --color-surface: #18181b;    
+  --color-surface-hover: #27272a; 
+  
+  /* Textos e Bordas */
+  --color-text-primary: #fafafa;  
+  --color-text-secondary: #a1a1aa; 
+  --color-border: #3f3f46;  
+
+  /* Accent Padrão (Verde Neon / Lima) */
+  --color-accent: #a3e635;        
+  --color-accent-hover: #84cc16;  
+  --color-accent-foreground: #09090b; 
+
+  /* Fontes (Mapeadas a partir do layout.tsx) */
+  --font-sans: var(--font-inter), sans-serif;
+  --font-heading: var(--font-montserrat), sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+  }
+}
