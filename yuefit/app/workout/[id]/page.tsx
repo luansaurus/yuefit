@@ -230,7 +230,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         
         {!sessionId ? (
           <div className="bg-surface p-8 rounded-3xl border border-border text-center flex flex-col items-center mt-12 shadow-lg">
-            <h2 className="text-2xl font-heading font-bold mb-2">Pronto para amassar?</h2>
+            <h2 className="text-2xl font-heading font-bold mb-2">Pronto para treinar?</h2>
             <p className="text-text-secondary mb-8">
               {workout.exercises.length} exercícios na lista.
             </p>
