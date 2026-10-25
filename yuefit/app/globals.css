@@ -22,35 +22,114 @@
     background-color: var(--color-background);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
 
   /* Verde Neon (Padrão) */
   :root, [data-theme="neon-green"] {
-    --theme-accent: #a3e635; /* lime-400 */
-    --theme-accent-hover: #84cc16; /* lime-500 */
+    --theme-accent: #a3e635; 
+    --theme-accent-hover: #84cc16; 
+    --theme-accent-rgb: 163, 230, 53;
   }
   
   /* Azul Neon */
   [data-theme="neon-blue"] {
-    --theme-accent: #38bdf8; /* sky-400 */
-    --theme-accent-hover: #0ea5e9; /* sky-500 */
+    --theme-accent: #38bdf8; 
+    --theme-accent-hover: #0ea5e9; 
+    --theme-accent-rgb: 56, 189, 248;
   }
 
   /* Rosa Neon */
   [data-theme="neon-pink"] {
-    --theme-accent: #f472b6; /* pink-400 */
-    --theme-accent-hover: #db2777; /* pink-600 */
+    --theme-accent: #f472b6; 
+    --theme-accent-hover: #db2777; 
+    --theme-accent-rgb: 244, 114, 182;
   }
 
   /* Roxo Neon */
   [data-theme="neon-purple"] {
-    --theme-accent: #c084fc; /* purple-400 */
-    --theme-accent-hover: #9333ea; /* purple-600 */
+    --theme-accent: #c084fc; 
+    --theme-accent-hover: #9333ea; 
+    --theme-accent-rgb: 192, 132, 252;
   }
 
   /* Laranja Neon */
   [data-theme="neon-orange"] {
-    --theme-accent: #fb923c; /* orange-400 */
-    --theme-accent-hover: #ea580c; /* orange-600 */
+    --theme-accent: #fb923c; 
+    --theme-accent-hover: #ea580c; 
+    --theme-accent-rgb: 251, 146, 60;
+  }
+
+  /* Vermelho Neon */
+  [data-theme="neon-red"] {
+    --theme-accent: #f87171; 
+    --theme-accent-hover: #ef4444; 
+    --theme-accent-rgb: 248, 113, 113;
+  }
+
+  /* Ciano Neon */
+  [data-theme="neon-cyan"] {
+    --theme-accent: #22d3ee; 
+    --theme-accent-hover: #06b6d4; 
+    --theme-accent-rgb: 34, 211, 238;
+  }
+
+  /* Amarelo Neon */
+  [data-theme="neon-yellow"] {
+    --theme-accent: #facc15; 
+    --theme-accent-hover: #eab308; 
+    --theme-accent-rgb: 250, 204, 21;
   }
 }
+
+/* =========================================
+   Classes Customizadas (Seguras para v4)
+   ========================================= */
+
+.glass {
+  background-color: rgba(24, 24, 27, 0.6);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(63, 63, 70, 0.5);
+  box-shadow: 0 4px 24px -8px rgba(0,0,0,0.5);
+}
+
+.glass-card {
+  background-image: linear-gradient(to bottom, rgba(39, 39, 42, 0.8), rgba(24, 24, 27, 0.8));
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(63, 63, 70, 0.5);
+}
+
+.text-gradient {
+  background-image: linear-gradient(to right, #ffffff, rgba(255,255,255,0.9), rgba(255,255,255,0.5));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.shadow-neon {
+  box-shadow: 0 0 20px -5px rgba(var(--theme-accent-rgb), 0.4),
+              0 0 40px -10px rgba(var(--theme-accent-rgb), 0.2);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Animações Suaves */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.delay-100 { animation-delay: 100ms; }
+.delay-200 { animation-delay: 200ms; }
+.delay-300 { animation-delay: 300ms; }

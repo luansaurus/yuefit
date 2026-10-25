@@ -10,13 +10,15 @@ const THEMES = [
   { id: 'neon-pink', color: '#f472b6' },
   { id: 'neon-purple', color: '#c084fc' },
   { id: 'neon-orange', color: '#fb923c' },
+  { id: 'neon-red', color: '#f87171' },
+  { id: 'neon-cyan', color: '#22d3ee' },
+  { id: 'neon-yellow', color: '#facc15' },
 ]
 
 export default function ThemePicker() {
   const router = useRouter()
   const [currentTheme, setCurrentTheme] = useState('neon-green')
 
-  // Lê o cookie atual apenas no lado do cliente para marcar a bolinha correta
   useEffect(() => {
     const themeCookie = document.cookie.split('; ').find(row => row.startsWith('yuefit-theme='))
     if (themeCookie) {
@@ -25,21 +27,19 @@ export default function ThemePicker() {
   }, [])
 
   const changeTheme = (themeId: string) => {
-    // Salva a escolha num cookie que dura 1 ano
     document.cookie = `yuefit-theme=${themeId}; path=/; max-age=31536000`
     setCurrentTheme(themeId)
-    // Atualiza a página suavemente para aplicar o novo layout
     router.refresh()
   }
 
   return (
-    <div className="bg-surface p-6 rounded-2xl border border-border">
+    <div className="glass p-6 rounded-2xl">
       <div className="flex items-center gap-2 mb-4">
         <Palette className="w-5 h-5 text-accent" />
         <h3 className="text-lg font-bold text-text-primary">Personalizar Tema</h3>
       </div>
       
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-4">
         {THEMES.map((theme) => (
           <button
             key={theme.id}
