@@ -24,7 +24,6 @@ export default async function RoutinesManagementPage() {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  // Busca o parceiro para unificar as fichas
   const { data: userData } = await supabase.from('users').select('partner_id').eq('id', user.id).single()
 
   let query = supabase
@@ -43,13 +42,13 @@ export default async function RoutinesManagementPage() {
           target_sets,
           target_reps,
           notes,
+          technique,
           exercises (name)
         )
       )
     `)
     .order('created_at', { ascending: false })
 
-  // Lógica Corrigida: Busca fichas criadas por você OU pelo seu parceiro
   if (userData?.partner_id) {
     query = query.or(`user_id.eq.${user.id},user_id.eq.${userData.partner_id}`)
   } else {
@@ -60,7 +59,6 @@ export default async function RoutinesManagementPage() {
 
   return (
     <div className="min-h-screen pb-24 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      {/* Glow de Fundo */}
       <div className="absolute top-[10%] right-[-10%] w-[50%] h-[50%] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       <div className="absolute bottom-[20%] left-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
 
@@ -141,15 +139,20 @@ export default async function RoutinesManagementPage() {
                                 .map((we: any, i: number) => (
                                   <div key={i} className="flex flex-col text-xs bg-background/50 p-2.5 rounded-xl border border-border/30">
                                     <div className="flex justify-between items-center">
-                                      <span className="text-text-primary font-bold truncate pr-2">
-                                        <span className="text-text-secondary/50 mr-1.5 font-mono">{i + 1}.</span>
+                                      <span className="text-text-primary font-bold truncate pr-2 flex items-center gap-2">
+                                        <span className="text-text-secondary/50 font-mono">{i + 1}.</span>
                                         {we.exercises?.name}
+                                        {/* TAG DA TÉCNICA AQUI */}
+                                        {we.technique && (
+                                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-accent/20 text-accent border border-accent/20 whitespace-nowrap">
+                                            {we.technique}
+                                          </span>
+                                        )}
                                       </span>
                                       <span className="text-accent font-medium shrink-0">
                                         {we.target_sets}x {we.target_reps}
                                       </span>
                                     </div>
-                                    {/* NOTAS DE EXECUÇÃO */}
                                     {we.notes && (
                                       <div className="mt-2 text-text-secondary/80 flex items-start gap-1.5 pl-5">
                                         <AlignLeft className="w-3 h-3 mt-0.5 shrink-0 text-accent/50" />

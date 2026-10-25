@@ -40,6 +40,7 @@ export default async function WorkoutSelectorPage() {
         workout_exercises (
           sort_order,
           notes,
+          technique,
           exercises (name)
         )
       )
@@ -47,7 +48,6 @@ export default async function WorkoutSelectorPage() {
     .order('created_at', { ascending: false })
     .limit(1)
 
-  // Lógica Corrigida: Garante que acha a ficha ativa, seja sua ou do parceiro
   if (userData?.partner_id) {
     routineQuery = routineQuery.or(`user_id.eq.${user.id},user_id.eq.${userData.partner_id}`)
   } else {
@@ -74,7 +74,6 @@ export default async function WorkoutSelectorPage() {
 
   return (
     <div className="min-h-screen pb-24 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      {/* Glow de Fundo */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-[400px] bg-accent/5 blur-[150px] rounded-full pointer-events-none z-0 mix-blend-screen" />
 
       <div className="relative z-10">
@@ -126,17 +125,23 @@ export default async function WorkoutSelectorPage() {
                           )}
                         </div>
 
-                        {/* PREVIEW DOS EXERCÍCIOS E NOTAS */}
+                        {/* PREVIEW DOS EXERCÍCIOS, TÉCNICAS E NOTAS */}
                         <div className="mt-6 pt-6 border-t border-border/50 space-y-4">
                           {workout.workout_exercises
                             ?.sort((a: any, b: any) => a.sort_order - b.sort_order)
                             .map((we: any, idx: number) => (
                             <div key={idx} className="text-sm">
-                              <p className="text-text-primary font-bold flex items-center gap-2">
-                                <span className="text-accent font-mono text-xs">{idx + 1}.</span> {we.exercises?.name}
+                              <p className="text-text-primary font-bold flex items-center flex-wrap gap-2">
+                                <span><span className="text-accent font-mono text-xs">{idx + 1}.</span> {we.exercises?.name}</span>
+                                {/* TAG DA TÉCNICA AQUI */}
+                                {we.technique && (
+                                  <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-accent/20 text-accent border border-accent/20">
+                                    {we.technique}
+                                  </span>
+                                )}
                               </p>
                               {we.notes && (
-                                <p className="text-text-secondary/80 text-xs pl-5 mt-1 flex items-start gap-1.5">
+                                <p className="text-text-secondary/80 text-xs pl-5 mt-1.5 flex items-start gap-1.5">
                                   <AlignLeft className="w-3 h-3 shrink-0 text-accent/50 mt-0.5" />
                                   <span className="italic">{we.notes}</span>
                                 </p>
