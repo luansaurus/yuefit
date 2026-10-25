@@ -1,22 +1,18 @@
 @import "tailwindcss";
 
 @theme {
-  /* Cores de fundo (Dark Mode por predefinição) */
   --color-background: #09090b; 
   --color-surface: #18181b;    
   --color-surface-hover: #27272a; 
-  
-  /* Textos e Bordas */
   --color-text-primary: #fafafa;  
   --color-text-secondary: #a1a1aa; 
   --color-border: #3f3f46;  
 
-  /* Accent Padrão (Verde Neon / Lima) */
-  --color-accent: #a3e635;        
-  --color-accent-hover: #84cc16;  
+  /* Linkamos as cores do Tailwind para variáveis CSS que vão mudar */
+  --color-accent: var(--theme-accent);        
+  --color-accent-hover: var(--theme-accent-hover);  
   --color-accent-foreground: #09090b; 
 
-  /* Fontes (Mapeadas a partir do layout.tsx) */
   --font-sans: var(--font-inter), sans-serif;
   --font-heading: var(--font-montserrat), sans-serif;
 }
@@ -26,5 +22,35 @@
     background-color: var(--color-background);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
+  }
+
+  /* Verde Neon (Padrão) */
+  :root, [data-theme="neon-green"] {
+    --theme-accent: #a3e635; /* lime-400 */
+    --theme-accent-hover: #84cc16; /* lime-500 */
+  }
+  
+  /* Azul Neon */
+  [data-theme="neon-blue"] {
+    --theme-accent: #38bdf8; /* sky-400 */
+    --theme-accent-hover: #0ea5e9; /* sky-500 */
+  }
+
+  /* Rosa Neon */
+  [data-theme="neon-pink"] {
+    --theme-accent: #f472b6; /* pink-400 */
+    --theme-accent-hover: #db2777; /* pink-600 */
+  }
+
+  /* Roxo Neon */
+  [data-theme="neon-purple"] {
+    --theme-accent: #c084fc; /* purple-400 */
+    --theme-accent-hover: #9333ea; /* purple-600 */
+  }
+
+  /* Laranja Neon */
+  [data-theme="neon-orange"] {
+    --theme-accent: #fb923c; /* orange-400 */
+    --theme-accent-hover: #ea580c; /* orange-600 */
   }
 }
