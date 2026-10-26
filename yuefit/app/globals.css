@@ -62,9 +62,9 @@
 
   /* Vermelho Neon */
   [data-theme="neon-red"] {
-    --theme-accent: #f87171; 
+    --theme-accent: #D50000; 
     --theme-accent-hover: #ef4444; 
-    --theme-accent-rgb: 248, 113, 113;
+    --theme-accent-rgb: 213, 0, 0;
   }
 
   /* Ciano Neon */
