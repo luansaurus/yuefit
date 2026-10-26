@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
-import { X, CheckCircle, Timer, Loader2, Users, Info, Save, AlignLeft } from 'lucide-react'
+import { X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft } from 'lucide-react'
 
 type Exercise = {
   id: string
@@ -110,7 +110,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   const updateLog = (exerciseId: string, setIndex: number, field: string, value: string) => {
     if (savedExercises[exerciseId]) return
-    
     setLogs(prev => ({
       ...prev,
       [exerciseId]: {
@@ -213,7 +212,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   return (
     <div className="min-h-screen bg-background text-text-primary pb-24 relative overflow-hidden">
       
-      {/* Luzes Neon */}
       <div className="fixed top-[-10%] left-[-10%] w-[50%] h-[50%] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       <div className="fixed bottom-[10%] right-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
 
@@ -264,12 +262,11 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                 </button>
               </div>
 
-              {/* O NOVO PREVIEW DO TREINO */}
               <div className="mt-8 px-2 animate-fade-in-up delay-100">
                 <h3 className="text-sm font-bold text-text-secondary uppercase tracking-widest mb-4 px-2">Prévia do Treino</h3>
                 <div className="space-y-3">
                   {workout.exercises.map((ex, idx) => (
-                    <div key={ex.id} className="glass p-4 rounded-2xl border-l-4 border-l-border hover:border-l-accent transition-colors">
+                    <div key={ex.id} className="glass p-4 rounded-2xl border-l-4 border-l-border">
                       <div className="flex justify-between items-start gap-4">
                         <div>
                           <p className="font-bold text-text-primary flex items-center flex-wrap gap-2 text-sm">
