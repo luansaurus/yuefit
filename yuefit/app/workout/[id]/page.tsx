@@ -16,6 +16,7 @@ type Exercise = {
 
 type Workout = {
   id: string
+  routine_id: string
   name: string
   is_duo: boolean
   exercises: Exercise[]
@@ -29,6 +30,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [saving, setSaving] = useState(false)
   const [workout, setWorkout] = useState<Workout | null>(null)
   
+  const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [isDuoMode, setIsDuoMode] = useState(false)
   
@@ -36,6 +38,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [savingExercise, setSavingExercise] = useState<Record<string, boolean>>({})
   
   const [logs, setLogs] = useState<Record<string, Record<number, any>>>({})
+  const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) // Rastreia o ID do log no banco para fazer UPDATE ao invés de INSERT
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -43,11 +46,15 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   )
 
   useEffect(() => {
-    async function loadWorkout() {
-      const { data, error } = await supabase
+    async function loadWorkoutAndSession() {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      // 1. Carrega os dados da Ficha
+      const { data: workoutData, error: workoutError } = await supabase
         .from('workouts')
         .select(`
-          id, name, is_duo,
+          id, name, is_duo, routine_id,
           workout_exercises (
             target_sets, target_reps, technique, notes,
             exercises (id, name)
@@ -56,32 +63,102 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         .eq('id', workoutId)
         .single()
 
-      if (data && !error) {
-        const formattedExercises = data.workout_exercises.map((we: any) => ({
-          id: we.exercises.id,
-          name: we.exercises.name,
-          technique: we.technique,
-          notes: we.notes,
-          target_sets: we.target_sets,
-          target_reps: we.target_reps
-        }))
-
-        setWorkout({
-          id: data.id,
-          name: data.name,
-          is_duo: data.is_duo,
-          exercises: formattedExercises
-        })
-        setIsDuoMode(data.is_duo)
+      if (workoutError || !workoutData) {
+        setLoading(false)
+        return
       }
+
+      const formattedExercises = workoutData.workout_exercises.map((we: any) => ({
+        id: we.exercises.id,
+        name: we.exercises.name,
+        technique: we.technique,
+        notes: we.notes,
+        target_sets: we.target_sets,
+        target_reps: we.target_reps
+      }))
+
+      setWorkout({
+        id: workoutData.id,
+        routine_id: workoutData.routine_id,
+        name: workoutData.name,
+        is_duo: workoutData.is_duo,
+        exercises: formattedExercises
+      })
+      setIsDuoMode(workoutData.is_duo)
+
+      // 2. Procura se existe um treino "Em Andamento" (sem data de conclusão)
+      const { data: sessionData } = await supabase
+        .from('workout_sessions')
+        .select('id')
+        .eq('workout_id', workoutId)
+        .eq('user_id', user.id)
+        .is('completed_at', null)
+        .maybeSingle()
+
+      const loadedLogs: Record<string, Record<number, any>> = {}
+      const loadedLogIds: Record<string, Record<number, any>> = {}
+
+      if (sessionData) {
+        setExistingSessionId(sessionData.id)
+        
+        // 3. Se achou sessão aberta, recupera tudo que a pessoa já tinha digitado
+        const { data: dbLogs } = await supabase.from('workout_logs').select('*').eq('session_id', sessionData.id)
+        
+        if (dbLogs) {
+          dbLogs.forEach(log => {
+            const exId = log.exercise_id
+            const sIdx = log.set_number - 1 // Banco começa no 1, UI começa no 0
+
+            if (!loadedLogs[exId]) loadedLogs[exId] = {}
+            if (!loadedLogs[exId][sIdx]) loadedLogs[exId][sIdx] = {}
+            if (!loadedLogIds[exId]) loadedLogIds[exId] = {}
+            if (!loadedLogIds[exId][sIdx]) loadedLogIds[exId][sIdx] = {}
+
+            if (log.is_partner) {
+              loadedLogs[exId][sIdx].partnerWeight = log.weight.toString()
+              loadedLogs[exId][sIdx].partnerReps = log.reps.toString()
+              loadedLogIds[exId][sIdx].partner = log.id
+            } else {
+              loadedLogs[exId][sIdx].weight = log.weight.toString()
+              loadedLogs[exId][sIdx].reps = log.reps.toString()
+              loadedLogIds[exId][sIdx].personal = log.id
+            }
+          })
+        }
+      }
+
+      // 4. Mescla o que veio do banco (se houver) com os valores padrão
+      const initialLogs: Record<string, Record<number, any>> = {}
+      formattedExercises.forEach(ex => {
+        initialLogs[ex.id] = {}
+        const defaultReps = ex.target_reps.match(/\d+/)?.[0] || '' 
+        
+        for (let i = 0; i < ex.target_sets; i++) {
+          initialLogs[ex.id][i] = loadedLogs[ex.id]?.[i] || { reps: defaultReps }
+          if (workoutData.is_duo && !initialLogs[ex.id][i].partnerReps) {
+            initialLogs[ex.id][i].partnerReps = defaultReps
+          }
+        }
+      })
+      
+      setLogs(initialLogs)
+      setLogIds(loadedLogIds)
       setLoading(false)
     }
-    loadWorkout()
+
+    loadWorkoutAndSession()
   }, [workoutId, supabase])
 
   const handleStartWorkout = async () => {
+    if (!workout) return
+
+    if (existingSessionId) {
+      setSessionId(existingSessionId)
+      return
+    }
+
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user || !workout) return
+    if (!user) return
 
     const { data, error } = await supabase
       .from('workout_sessions')
@@ -91,20 +168,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
     if (data && !error) {
       setSessionId(data.id)
-      
-      const initialLogs: Record<string, Record<number, any>> = {}
-      workout.exercises.forEach(ex => {
-        initialLogs[ex.id] = {}
-        const defaultReps = ex.target_reps.match(/\d+/)?.[0] || '' 
-        
-        for (let i = 0; i < ex.target_sets; i++) {
-          initialLogs[ex.id][i] = { reps: defaultReps }
-          if (isDuoMode) {
-            initialLogs[ex.id][i].partnerReps = defaultReps
-          }
-        }
-      })
-      setLogs(initialLogs)
     }
   }
 
@@ -122,6 +185,53 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }))
   }
 
+  // NOVA FUNÇÃO: Auto-Salvar quando sair do input (onBlur)
+  const handleAutoSaveSet = async (exerciseId: string, setIndex: number, isPartner: boolean = false) => {
+    if (!sessionId) return
+    const setData = logs[exerciseId]?.[setIndex]
+    if (!setData) return
+
+    const weight = isPartner ? setData.partnerWeight : setData.weight
+    const reps = isPartner ? setData.partnerReps : setData.reps
+
+    // Só salva se os dois campos estiverem preenchidos
+    if (!weight || !reps) return 
+
+    const logIdKey = isPartner ? 'partner' : 'personal'
+    const existingId = logIds[exerciseId]?.[setIndex]?.[logIdKey]
+
+    if (existingId) {
+      // Já existe no banco, apenas atualiza
+      await supabase.from('workout_logs').update({
+        weight: parseFloat(weight),
+        reps: parseInt(reps)
+      }).eq('id', existingId)
+    } else {
+      // Não existe no banco, cria e salva o ID retornado
+      const { data } = await supabase.from('workout_logs').insert({
+        session_id: sessionId,
+        exercise_id: exerciseId,
+        set_number: setIndex + 1,
+        weight: parseFloat(weight),
+        reps: parseInt(reps),
+        is_partner: isPartner
+      }).select('id').single()
+
+      if (data) {
+        setLogIds(prev => ({
+          ...prev,
+          [exerciseId]: {
+            ...(prev[exerciseId] || {}),
+            [setIndex]: {
+              ...(prev[exerciseId]?.[setIndex] || {}),
+              [logIdKey]: data.id
+            }
+          }
+        }))
+      }
+    }
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -137,37 +247,13 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     if (!sessionId) return
     setSavingExercise(prev => ({ ...prev, [exerciseId]: true }))
 
-    const logsToInsert: any[] = []
-    const exLogs = logs[exerciseId] || {}
-
-    Object.keys(exLogs).forEach(setIndex => {
-      const setData = exLogs[parseInt(setIndex)]
-      
-      if (setData.weight && setData.reps) {
-        logsToInsert.push({
-          session_id: sessionId,
-          exercise_id: exerciseId,
-          set_number: parseInt(setIndex) + 1,
-          weight: parseFloat(setData.weight),
-          reps: parseInt(setData.reps),
-          is_partner: false
-        })
+    // Força o auto-save de todas as séries (caso ele tenha clicado sem sair do campo)
+    const ex = workout?.exercises.find(e => e.id === exerciseId)
+    if (ex) {
+      for (let i = 0; i < ex.target_sets; i++) {
+        await handleAutoSaveSet(exerciseId, i, false)
+        if (isDuoMode) await handleAutoSaveSet(exerciseId, i, true)
       }
-
-      if (isDuoMode && setData.partnerWeight && setData.partnerReps) {
-        logsToInsert.push({
-          session_id: sessionId,
-          exercise_id: exerciseId,
-          set_number: parseInt(setIndex) + 1,
-          weight: parseFloat(setData.partnerWeight),
-          reps: parseInt(setData.partnerReps),
-          is_partner: true
-        })
-      }
-    })
-
-    if (logsToInsert.length > 0) {
-      await supabase.from('workout_logs').insert(logsToInsert)
     }
 
     setSavedExercises(prev => ({ ...prev, [exerciseId]: true }))
@@ -178,25 +264,14 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     if (!sessionId || !workout) return
     setSaving(true)
 
-    const logsToInsert: any[] = []
-
-    Object.keys(logs).forEach(exerciseId => {
-      if (savedExercises[exerciseId]) return 
-
-      Object.keys(logs[exerciseId]).forEach(setIndex => {
-        const setData = logs[exerciseId][parseInt(setIndex)]
-        
-        if (setData.weight && setData.reps) {
-          logsToInsert.push({ session_id: sessionId, exercise_id: exerciseId, set_number: parseInt(setIndex) + 1, weight: parseFloat(setData.weight), reps: parseInt(setData.reps), is_partner: false })
+    // Força salvar qualquer exercício que a pessoa esqueceu de clicar em "Salvar Séries"
+    for (const ex of workout.exercises) {
+      if (!savedExercises[ex.id]) {
+        for (let i = 0; i < ex.target_sets; i++) {
+          await handleAutoSaveSet(ex.id, i, false)
+          if (isDuoMode) await handleAutoSaveSet(ex.id, i, true)
         }
-        if (isDuoMode && setData.partnerWeight && setData.partnerReps) {
-          logsToInsert.push({ session_id: sessionId, exercise_id: exerciseId, set_number: parseInt(setIndex) + 1, weight: parseFloat(setData.partnerWeight), reps: parseInt(setData.partnerReps), is_partner: true })
-        }
-      })
-    })
-
-    if (logsToInsert.length > 0) {
-      await supabase.from('workout_logs').insert(logsToInsert)
+      }
     }
 
     await supabase.from('workout_sessions').update({ completed_at: new Date().toISOString() }).eq('id', sessionId)
@@ -258,12 +333,15 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                   onClick={handleStartWorkout}
                   className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl hover:brightness-110 shadow-neon transition-all"
                 >
-                  Iniciar Treino
+                  {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
                 </button>
               </div>
 
               <div className="mt-8 px-2 animate-fade-in-up delay-100">
-                <h3 className="text-sm font-bold text-text-secondary uppercase tracking-widest mb-4 px-2">Prévia do Treino</h3>
+                <div className="flex justify-between items-center mb-4 px-2">
+                  <h3 className="text-sm font-bold text-text-secondary uppercase tracking-widest">Prévia do Treino</h3>
+                </div>
+
                 <div className="space-y-3">
                   {workout.exercises.map((ex, idx) => (
                     <div key={ex.id} className="glass p-4 rounded-2xl border-l-4 border-l-border">
@@ -343,6 +421,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               disabled={isSaved}
                               value={logs[exercise.id]?.[setIndex]?.weight || ''}
                               onChange={(e) => updateLog(exercise.id, setIndex, 'weight', e.target.value)}
+                              onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
                               onKeyDown={handleKeyDown}
                               className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                             />
@@ -353,6 +432,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               disabled={isSaved}
                               value={logs[exercise.id]?.[setIndex]?.reps || ''}
                               onChange={(e) => updateLog(exercise.id, setIndex, 'reps', e.target.value)}
+                              onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
                               onKeyDown={handleKeyDown}
                               className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                             />
@@ -367,6 +447,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                 disabled={isSaved}
                                 value={logs[exercise.id]?.[setIndex]?.partnerWeight || ''}
                                 onChange={(e) => updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)}
+                                onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
                                 onKeyDown={handleKeyDown}
                                 className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
                               />
@@ -377,6 +458,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                 disabled={isSaved}
                                 value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
                                 onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
+                                onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
                                 onKeyDown={handleKeyDown}
                                 className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
                               />

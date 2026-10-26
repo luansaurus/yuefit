@@ -36,6 +36,19 @@ export default async function Dashboard() {
     .select('*', { count: 'exact', head: true })
     .not('completed_at', 'is', null)
 
+  // 1. Busca para verificar se existe um treino em andamento (sem data de finalização)
+  const { data: ongoingSession } = await supabase
+    .from('workout_sessions')
+    .select('workout_id')
+    .eq('user_id', user.id)
+    .is('completed_at', null)
+    .maybeSingle()
+
+  // 2. Define o link e o texto com base no resultado
+  const hasOngoingWorkout = !!ongoingSession
+  const targetHref = hasOngoingWorkout ? `/workout/${ongoingSession.workout_id}` : '/workout/start'
+  const buttonText = hasOngoingWorkout ? 'CONTINUAR TREINO' : 'INICIAR TREINO'
+
   return (
     <div className="min-h-screen pb-24 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       
@@ -75,11 +88,11 @@ export default async function Dashboard() {
                     <h2 className="text-3xl sm:text-4xl font-heading font-bold text-text-primary mb-8">{latestRoutine.name}</h2>
                     
                     <Link 
-                      href="/workout/start"
+                      href={targetHref}
                       className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl flex justify-center items-center gap-3 shadow-neon hover:brightness-110 hover:shadow-[0_0_40px_-5px_rgba(var(--theme-accent-rgb),0.6)] transition-all duration-300"
                     >
                       <Play className="w-6 h-6 fill-current" />
-                      INICIAR TREINO
+                      {buttonText}
                     </Link>
                   </div>
                 </div>
@@ -87,8 +100,7 @@ export default async function Dashboard() {
 
               {/* Status Rápido (Mini Widgets) */}
               <div className="grid grid-cols-2 gap-4 animate-fade-in-up delay-200">
-                   <Link href="/routines" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon">
-            
+                <Link href="/routines" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon">
                   <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border">
                     <Dumbbell className="w-5 h-5 text-text-secondary" />
                   </div>
@@ -98,7 +110,7 @@ export default async function Dashboard() {
                     </p>
                     <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Treinos na Ficha</p>
                   </div>
-                  </Link>
+                </Link>
                 
                 <Link href="/history" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon">
                   <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border group-hover:bg-accent/10 group-hover:border-accent/20 transition-colors">
