@@ -4,12 +4,12 @@ import { useState, useEffect } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Mail, Lock, User, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
-import { useAuth } from '@/contexts/AuthContext' // <-- Importando o contexto!
+import { useAuth } from '@/contexts/AuthContext'
 
 export default function AuthForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { session, isInitializing } = useAuth() // <-- Usando o contexto!
+  const { session, isInitializing } = useAuth()
   
   const [isLogin, setIsLogin] = useState(true)
   const [isForgotPassword, setIsForgotPassword] = useState(false)
@@ -19,9 +19,11 @@ export default function AuthForm() {
   
   const [loading, setLoading] = useState(false)
   const [loadingGoogle, setLoadingGoogle] = useState(false)
-  const [loadingText, setLoadingText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  
+  // NOVO ESTADO: Controla se a tela deve sumir para dar lugar à mensagem de sucesso
+  const [isRedirecting, setIsRedirecting] = useState(false)
 
   const [supabase] = useState(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -58,11 +60,10 @@ export default function AuthForm() {
     }
   }, [searchParams])
 
-  // Se o contexto avisar que já tem sessão, redireciona pro Dashboard sem piscar
+  // Se o contexto avisar que já tem sessão (ex: voltou do Google), ativa a tela de sucesso
   useEffect(() => {
     if (session) {
-      setSuccessMessage('Conectado com sucesso!')
-      setLoadingText('Redirecionando...')
+      setIsRedirecting(true)
       window.location.href = '/'
     }
   }, [session])
@@ -75,7 +76,6 @@ export default function AuthForm() {
 
     try {
       if (isForgotPassword) {
-        setLoadingText('Enviando e-mail...')
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/update-password`,
         })
@@ -84,19 +84,18 @@ export default function AuthForm() {
         setLoading(false)
       } 
       else if (isLogin) {
-        setLoadingText('Verificando credenciais...')
         const { error } = await supabase.auth.signInWithPassword({ email, password })
-        
         if (error) {
           if (error.message.includes('Invalid login credentials')) {
             throw new Error('E-mail ou senha incorretos.')
           }
           throw error
         }
-        // O useEffect do `session` vai cuidar do redirecionamento
+        // Login manual deu certo: ativa a tela de sucesso!
+        setIsRedirecting(true)
+        window.location.href = '/'
       } 
       else {
-        setLoadingText('Criando sua conta...')
         const { error } = await supabase.auth.signUp({
           email,
           password,
@@ -120,14 +119,12 @@ export default function AuthForm() {
     } catch (err: any) {
       setError(err.message)
       setLoading(false)
-      setLoadingText('')
     }
   }
   
   const handleGoogleLogin = (e: React.MouseEvent) => {
     e.preventDefault()
     setLoadingGoogle(true)
-    setLoadingText('Conectando ao Google...')
     setError(null)
     setSuccessMessage(null)
     
@@ -140,7 +137,6 @@ export default function AuthForm() {
       if (error) {
         setError('Erro ao iniciar sessão com o Google: ' + error.message)
         setLoadingGoogle(false)
-        setLoadingText('')
       }
     })
   }
@@ -150,15 +146,38 @@ export default function AuthForm() {
     setIsForgotPassword(view === 'forgot')
     setError(null)
     setSuccessMessage(null)
-    setLoadingText('')
   }
 
-  // NOVA TRAVA MESTRA: Desabilita tudo se o app estiver inicializando, se tiver loading manual ou se já houver sessão
-  const isFormDisabled = isInitializing || loading || loadingGoogle || !!session
-  
-  // Se ainda estiver inicializando os cookies, ou se já tiver sessão, mostra o status na tela
-  const displayLoadingText = isInitializing ? 'Avaliando sessão...' : (session ? 'Redirecionando...' : loadingText)
+  // ==========================================
+  // RENDERIZAÇÃO CONDICIONAL DAS 3 FASES
+  // ==========================================
 
+  // FASE 1: Checando cookies (evita piscar o form se o usuário já estiver logado e acessar /login)
+  if (isInitializing) {
+    return (
+      <div className="w-full max-w-md p-12 bg-surface rounded-2xl shadow-2xl border border-border flex flex-col items-center justify-center min-h-[500px]">
+        <Loader2 className="w-10 h-10 animate-spin text-accent mb-4" />
+        <p className="text-text-secondary font-medium animate-pulse">Avaliando sessão...</p>
+      </div>
+    )
+  }
+
+  // FASE 2: Sucesso! O formulário some e dá lugar à confirmação limpa.
+  if (session || isRedirecting) {
+    return (
+      <div className="w-full max-w-md p-12 bg-surface rounded-2xl shadow-2xl border border-border flex flex-col items-center justify-center min-h-[500px] animate-fade-in-up">
+        <div className="w-20 h-20 bg-accent/10 border border-accent/20 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(var(--theme-accent-rgb),0.2)]">
+          <CheckCircle2 className="w-10 h-10 text-accent" />
+        </div>
+        <h2 className="font-heading text-3xl font-bold text-text-primary mb-2">Tudo certo!</h2>
+        <p className="text-text-secondary font-medium flex items-center gap-2 mt-2">
+          <Loader2 className="w-4 h-4 animate-spin text-accent" /> Preparando seus treinos...
+        </p>
+      </div>
+    )
+  }
+
+  // FASE 3: O Formulário Normal (se não estiver logado e não estiver inicializando)
   return (
     <div className="w-full max-w-md p-8 bg-surface rounded-2xl shadow-2xl border border-border">
       
@@ -199,7 +218,7 @@ export default function AuthForm() {
             <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-text-secondary" />
             <input
               type="text" required placeholder="Seu nome"
-              value={name} onChange={(e) => setName(e.target.value)} disabled={isFormDisabled}
+              value={name} onChange={(e) => setName(e.target.value)} disabled={loading || loadingGoogle}
               className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-xl text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all disabled:opacity-50"
             />
           </div>
@@ -209,7 +228,7 @@ export default function AuthForm() {
           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-text-secondary" />
           <input
             type="email" required placeholder="E-mail"
-            value={email} onChange={(e) => setEmail(e.target.value)} disabled={isFormDisabled}
+            value={email} onChange={(e) => setEmail(e.target.value)} disabled={loading || loadingGoogle}
             className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-xl text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all disabled:opacity-50"
           />
         </div>
@@ -219,7 +238,7 @@ export default function AuthForm() {
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-text-secondary" />
             <input
               type="password" required placeholder="Senha"
-              value={password} onChange={(e) => setPassword(e.target.value)} disabled={isFormDisabled}
+              value={password} onChange={(e) => setPassword(e.target.value)} disabled={loading || loadingGoogle}
               className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-xl text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all disabled:opacity-50"
             />
           </div>
@@ -228,7 +247,7 @@ export default function AuthForm() {
         {isLogin && !isForgotPassword && (
           <div className="flex justify-end -mt-2">
             <button
-              type="button" onClick={() => toggleView('forgot')} disabled={isFormDisabled}
+              type="button" onClick={() => toggleView('forgot')} disabled={loading || loadingGoogle}
               className="text-xs text-text-secondary hover:text-accent transition-colors disabled:opacity-50"
             >
               Esqueci minha senha
@@ -237,12 +256,10 @@ export default function AuthForm() {
         )}
 
         <button
-          type="submit" disabled={isFormDisabled}
+          type="submit" disabled={loading || loadingGoogle}
           className="w-full py-3 mt-2 bg-accent text-accent-foreground rounded-xl font-bold text-lg flex justify-center items-center gap-2 hover:bg-accent-hover active:scale-[0.98] disabled:opacity-80 disabled:active:scale-100 transition-all shadow-[0_0_20px_rgba(var(--theme-accent-rgb),0.15)]"
         >
-          {isFormDisabled ? (
-            <><Loader2 className="w-5 h-5 animate-spin" /> {displayLoadingText}</>
-          ) : (
+          {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
             <>
               {isForgotPassword && 'Enviar Link'}
               {isLogin && !isForgotPassword && 'Entrar'}
@@ -261,12 +278,10 @@ export default function AuthForm() {
           </div>
           
           <button 
-            type="button" onClick={handleGoogleLogin} disabled={isFormDisabled}
+            type="button" onClick={handleGoogleLogin} disabled={loading || loadingGoogle}
             className="w-full py-3 bg-background border border-border text-text-primary rounded-xl font-bold text-sm flex justify-center items-center gap-3 hover:bg-surface-hover transition-all disabled:opacity-80"
           >
-            {isFormDisabled ? (
-              <><Loader2 className="w-5 h-5 animate-spin text-accent" /> {displayLoadingText}</>
-            ) : (
+            {loadingGoogle ? <Loader2 className="w-5 h-5 animate-spin text-accent" /> : (
               <>
                 <svg viewBox="0 0 24 24" width="18" height="18" xmlns="http://www.w3.org/2000/svg">
                   <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
@@ -286,14 +301,14 @@ export default function AuthForm() {
       <div className="mt-8 text-center">
         {isForgotPassword ? (
           <button
-            type="button" onClick={() => toggleView('login')} disabled={isFormDisabled}
+            type="button" onClick={() => toggleView('login')} disabled={loading || loadingGoogle}
             className="text-sm text-text-secondary hover:text-accent transition-colors disabled:opacity-50"
           >
             Lembrou da senha? <span className="font-semibold underline underline-offset-4">Voltar para o Login</span>
           </button>
         ) : (
           <button
-            type="button" onClick={() => toggleView(isLogin ? 'register' : 'login')} disabled={isFormDisabled}
+            type="button" onClick={() => toggleView(isLogin ? 'register' : 'login')} disabled={loading || loadingGoogle}
             className="text-sm text-text-secondary hover:text-accent transition-colors disabled:opacity-50"
           >
             {isLogin ? 'Ainda não tem conta? ' : 'Já tem uma conta? '}
