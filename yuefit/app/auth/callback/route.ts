@@ -4,10 +4,14 @@ import { cookies } from 'next/headers'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
-  
   const code = searchParams.get('code')
-  // Captura a rota de destino (agora codificada corretamente)
   const next = searchParams.get('next') ?? '/'
+
+  // 1. Se o próprio Google já mandar um erro
+  const errorDesc = searchParams.get('error_description')
+  if (errorDesc) {
+    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(errorDesc)}`)
+  }
 
   if (code) {
     const cookieStore = await cookies()
@@ -16,33 +20,23 @@ export async function GET(request: Request) {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
         cookies: {
-          getAll() {
-            return cookieStore.getAll()
-          },
+          getAll() { return cookieStore.getAll() },
           setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) =>
-                cookieStore.set(name, value, options)
-              )
-            } catch (error) {
-              // O middleware gerencia isso em algumas versões, podemos ignorar aqui
-            }
+            try { cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options)) } catch (error) {}
           },
         },
       }
     )
     
-    // É esta função que efetivamente valida o e-mail no banco do Supabase
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     
     if (!error) {
-      // Redireciona com a mensagem de sucesso
       return NextResponse.redirect(`${origin}${next}`)
     } else {
-      console.error('Erro na validação do Supabase:', error.message)
+      // 2. Se o Supabase barrar o login (ex: e-mail já existe), manda o erro pra tela
+      return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(error.message)}`)
     }
   }
 
-  // Se o código for inválido ou ausente
-  return NextResponse.redirect(`${origin}/login?error=invalid_code`)
+  return NextResponse.redirect(`${origin}/login`)
 }

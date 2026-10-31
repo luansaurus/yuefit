@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google'
 import { cookies } from 'next/headers'
+import { AuthProvider } from '@/contexts/AuthContext' // <-- Importação do Contexto
 import './globals.css'
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-sans' })
@@ -20,7 +21,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="pt-BR" data-theme={theme} className={`${jakarta.variable} ${space.variable}`}>
       <body className="antialiased min-h-screen">
-        {children}
+        {/* Envolvendo a aplicação com o Provedor de Autenticação */}
+        <AuthProvider>
+          {children}
+        </AuthProvider>
       </body>
     </html>
   )
