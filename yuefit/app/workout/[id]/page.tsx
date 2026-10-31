@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
-import { X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil } from 'lucide-react'
+import { X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp } from 'lucide-react'
 
 type Exercise = {
   id: string
@@ -37,11 +37,16 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [savedExercises, setSavedExercises] = useState<Record<string, boolean>>({})
   const [savingExercise, setSavingExercise] = useState<Record<string, boolean>>({})
   
-  // NOVO ESTADO: Controla se o campo de repetições foi destravado manualmente
+  // MUDANÇA: Agora controlamos quem está EXPANDIDO. 
+  // Como começa vazio {}, todos iniciam fechados por padrão!
+  const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
+  
   const [unlockedReps, setUnlockedReps] = useState<Record<string, Record<number, boolean>>>({})
   
   const [logs, setLogs] = useState<Record<string, Record<number, any>>>({})
   const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) 
+  
+  const [previousLogs, setPreviousLogs] = useState<Record<string, any>>({})
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -98,11 +103,9 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
       const loadedLogs: Record<string, Record<number, any>> = {}
       const loadedLogIds: Record<string, Record<number, any>> = {}
-      const loadedSavedStatus: Record<string, boolean> = {}
 
       if (sessionData) {
         setExistingSessionId(sessionData.id)
-        
         const { data: dbLogs } = await supabase.from('workout_logs').select('*').eq('session_id', sessionData.id)
         
         if (dbLogs) {
@@ -125,13 +128,32 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
               loadedLogIds[exId][sIdx].personal = log.id
             }
           })
-          
-          // Lógica simplificada: Se o exercício tem logs salvos, podemos assumir que pode estar finalizado. 
-          // Mas vamos deixar o usuário travar manualmente para evitar bugs de UX.
         }
       }
 
-      // CORREÇÃO: Mescla os dados do banco com o padrão para VOCÊ e a DUPLA
+      const { data: historyData } = await supabase
+        .from('workout_logs')
+        .select('exercise_id, weight, reps, is_partner, session_id, created_at')
+        .in('exercise_id', formattedExercises.map((e: any) => e.id))
+        .order('created_at', { ascending: false })
+
+      const lastLogsRecord: Record<string, { personal?: {weight: string, reps: string}, partner?: {weight: string, reps: string} }> = {}
+      
+      if (historyData) {
+        const pastLogs = historyData.filter(log => log.session_id !== sessionData?.id)
+        
+        pastLogs.forEach(log => {
+          if (!lastLogsRecord[log.exercise_id]) lastLogsRecord[log.exercise_id] = {}
+          
+          if (log.is_partner && !lastLogsRecord[log.exercise_id].partner) {
+            lastLogsRecord[log.exercise_id].partner = { weight: log.weight, reps: log.reps }
+          } else if (!log.is_partner && !lastLogsRecord[log.exercise_id].personal) {
+            lastLogsRecord[log.exercise_id].personal = { weight: log.weight, reps: log.reps }
+          }
+        })
+      }
+      setPreviousLogs(lastLogsRecord)
+
       const initialLogs: Record<string, Record<number, any>> = {}
       formattedExercises.forEach(ex => {
         initialLogs[ex.id] = {}
@@ -140,11 +162,14 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         for (let i = 0; i < ex.target_sets; i++) {
           const currentLog = loadedLogs[ex.id]?.[i] || {}
           
+          const prevPersonal = lastLogsRecord[ex.id]?.personal
+          const prevPartner = lastLogsRecord[ex.id]?.partner
+          
           initialLogs[ex.id][i] = {
-            weight: currentLog.weight || '',
-            reps: currentLog.reps || defaultReps,
-            partnerWeight: currentLog.partnerWeight || '',
-            partnerReps: currentLog.partnerReps || (workoutData.is_duo ? defaultReps : '') // <-- Corrigido aqui!
+            weight: currentLog.weight || prevPersonal?.weight || '',
+            reps: currentLog.reps || prevPersonal?.reps || defaultReps,
+            partnerWeight: currentLog.partnerWeight || prevPartner?.weight || '',
+            partnerReps: currentLog.partnerReps || prevPartner?.reps || defaultReps
           }
         }
       })
@@ -159,7 +184,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   const handleStartWorkout = async () => {
     if (!workout) return
-
     if (existingSessionId) {
       setSessionId(existingSessionId)
       return
@@ -236,7 +260,14 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }
   }
 
-  // Função para destravar o campo de Repetições
+  // Função para Alternar Aberto/Fechado
+  const toggleExercise = (exerciseId: string) => {
+    setExpandedExercises(prev => ({
+      ...prev,
+      [exerciseId]: !prev[exerciseId]
+    }))
+  }
+
   const unlockReps = (exerciseId: string, setIndex: number) => {
     setUnlockedReps(prev => ({
       ...prev,
@@ -272,6 +303,9 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
     setSavedExercises(prev => ({ ...prev, [exerciseId]: true }))
     setSavingExercise(prev => ({ ...prev, [exerciseId]: false }))
+    
+    // MÁGICA DE UX: Ao salvar com sucesso, fecha o card automaticamente!
+    setExpandedExercises(prev => ({ ...prev, [exerciseId]: false }))
   }
 
   const handleFinishWorkout = async () => {
@@ -355,12 +389,17 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
               {workout.exercises.map((exercise, exIndex) => {
                 const isSaved = savedExercises[exercise.id]
                 const isSaving = savingExercise[exercise.id]
+                const isExpanded = expandedExercises[exercise.id]
 
                 return (
                   <div key={exercise.id} className={`glass rounded-[1.5rem] transition-all duration-300 overflow-hidden ${isSaved ? 'border-accent/40 opacity-70' : 'border-border'}`}>
                     
-                    <div className="p-4 border-b border-border/30 bg-surface-hover/20 flex justify-between items-start gap-4">
-                      <div>
+                    {/* CABEÇALHO CLICÁVEL (Toggle) - Agora com observações e reps integradas! */}
+                    <div 
+                      onClick={() => toggleExercise(exercise.id)}
+                      className={`p-4 sm:p-5 flex justify-between items-start gap-4 cursor-pointer select-none transition-colors hover:bg-surface-hover/40 ${isExpanded ? 'bg-surface-hover/20 border-b border-border/30' : ''}`}
+                    >
+                      <div className="flex-1">
                         <span className="text-accent text-[10px] font-bold uppercase tracking-widest block mb-1">
                           Ex {exIndex + 1}
                         </span>
@@ -372,131 +411,171 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                             </span>
                           )}
                         </h3>
+                        
+                        {/* OBSERVAÇÕES DIRETAMENTE NO TÍTULO */}
+                        {exercise.notes && (
+                          <p className="text-text-secondary/80 text-xs mt-2 flex items-start gap-1.5">
+                            <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" /> 
+                            <span className="italic leading-relaxed">{exercise.notes}</span>
+                          </p>
+                        )}
                       </div>
-                      <span className="text-text-secondary font-bold text-sm bg-surface px-3 py-1.5 rounded-xl border border-border/50 whitespace-nowrap">
-                        {exercise.target_sets}x {exercise.target_reps}
-                      </span>
+
+                      <div className="flex flex-col items-end gap-3 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-text-primary font-bold text-sm bg-surface px-3 py-1.5 rounded-xl border border-border/50 whitespace-nowrap shadow-sm">
+                            {exercise.target_sets}x {exercise.target_reps}
+                          </span>
+                          <div className={`p-2 rounded-lg border transition-colors ${isExpanded ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-background/50 border-border/50 text-text-secondary/60'}`}>
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </div>
+                        </div>
+                        
+                        {/* Tag visual informando que já foi feito (útil quando colapsado) */}
+                        {isSaved && !isExpanded && (
+                          <span className="text-[10px] font-bold text-accent uppercase tracking-widest flex items-center gap-1">
+                            <CheckCircle className="w-3 h-3" /> Salvo
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    {exercise.notes && (
-                      <div className="px-4 py-3 bg-surface-hover/30 border-b border-border/30 text-xs text-text-secondary flex items-start gap-2">
-                        <AlignLeft className="w-4 h-4 shrink-0 mt-0.5 text-accent/50" /> 
-                        <span className="italic leading-relaxed">{exercise.notes}</span>
-                      </div>
-                    )}
-
-                    <div className="p-4 space-y-3 relative">
-                      {isSaved && <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />}
-                      
-                      {Array.from({ length: exercise.target_sets }).map((_, setIndex) => {
-                        const repsUnlocked = unlockedReps[exercise.id]?.[setIndex]
-
-                        return (
-                          <div key={setIndex} className="flex flex-col gap-1.5 p-3 bg-surface/50 rounded-xl border border-border/30">
-                            
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 text-xs font-bold text-text-secondary/70 text-center">{setIndex + 1}º</div>
-                              
-                              {/* INPUT DE CARGA */}
-                              <input
-                                type="number"
-                                placeholder="Kg"
-                                disabled={isSaved}
-                                value={logs[exercise.id]?.[setIndex]?.weight || ''}
-                                onChange={(e) => updateLog(exercise.id, setIndex, 'weight', e.target.value)}
-                                onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
-                                onKeyDown={handleKeyDown}
-                                className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
-                              />
-                              <span className="text-text-secondary/30 text-xs">✕</span>
-                              
-                              {/* INPUT DE REPETIÇÕES (BLOQUEADO POR PADRÃO) */}
-                              <div className="relative flex-1 w-0">
-                                <input
-                                  type="number"
-                                  placeholder="Reps"
-                                  disabled={isSaved || !repsUnlocked}
-                                  value={logs[exercise.id]?.[setIndex]?.reps || ''}
-                                  onChange={(e) => updateLog(exercise.id, setIndex, 'reps', e.target.value)}
-                                  onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
-                                  onKeyDown={handleKeyDown}
-                                  className="workout-input w-full px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors pr-8"
-                                />
-                                {!isSaved && !repsUnlocked && (
-                                  <button 
-                                    type="button" 
-                                    onClick={() => unlockReps(exercise.id, setIndex)}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-text-secondary/40 hover:text-accent transition-colors"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
+                    {/* CORPO DO EXERCÍCIO EXPANSÍVEL */}
+                    {isExpanded && (
+                      <div>
+                        {(previousLogs[exercise.id]?.personal || (isDuoMode && previousLogs[exercise.id]?.partner)) && (
+                          <div className="px-4 sm:px-5 py-3 bg-background border-b border-border/30 flex items-center gap-3">
+                            <span className="text-[10px] font-bold text-text-secondary uppercase tracking-widest flex items-center gap-1.5 shrink-0">
+                              <History className="w-3.5 h-3.5" /> Último
+                            </span>
+                            <div className="flex gap-2 flex-wrap">
+                              {previousLogs[exercise.id]?.personal && (
+                                <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider bg-surface-hover px-2 py-1 rounded-lg border border-border/50">
+                                  Você: {previousLogs[exercise.id].personal.weight}kg <span className="opacity-50 lowercase">x</span> {previousLogs[exercise.id].personal.reps}
+                                </span>
+                              )}
+                              {isDuoMode && previousLogs[exercise.id]?.partner && (
+                                <span className="text-[10px] font-bold text-accent/80 uppercase tracking-wider bg-accent/5 px-2 py-1 rounded-lg border border-accent/20">
+                                  Dupla: {previousLogs[exercise.id].partner.weight}kg <span className="opacity-50 lowercase">x</span> {previousLogs[exercise.id].partner.reps}
+                                </span>
+                              )}
                             </div>
+                          </div>
+                        )}
 
-                            {isDuoMode && (
-                              <div className="flex items-center gap-3 mt-1.5 border-t border-border/30 pt-3">
-                                <div className="w-8 flex justify-center"><Users className="w-4 h-4 text-accent/70" /></div>
+                        <div className="p-4 sm:p-5 space-y-3 relative">
+                          {isSaved && <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />}
+                          
+                          {Array.from({ length: exercise.target_sets }).map((_, setIndex) => {
+                            const repsUnlocked = unlockedReps[exercise.id]?.[setIndex]
+
+                            return (
+                              <div key={setIndex} className="flex flex-col gap-1.5 p-3 bg-surface/50 rounded-xl border border-border/30">
                                 
-                                <input
-                                  type="number"
-                                  placeholder="Kg (Dupla)"
-                                  disabled={isSaved}
-                                  value={logs[exercise.id]?.[setIndex]?.partnerWeight || ''}
-                                  onChange={(e) => updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)}
-                                  onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
-                                  onKeyDown={handleKeyDown}
-                                  className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
-                                />
-                                <span className="text-accent/30 text-xs">✕</span>
-                                
-                                <div className="relative flex-1 w-0">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-8 text-xs font-bold text-text-secondary/70 text-center">{setIndex + 1}º</div>
+                                  
                                   <input
                                     type="number"
-                                    placeholder="Reps (Dupla)"
-                                    disabled={isSaved || !repsUnlocked}
-                                    value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
-                                    onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
-                                    onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
+                                    placeholder="Kg"
+                                    disabled={isSaved}
+                                    value={logs[exercise.id]?.[setIndex]?.weight || ''}
+                                    onChange={(e) => updateLog(exercise.id, setIndex, 'weight', e.target.value)}
+                                    onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
                                     onKeyDown={handleKeyDown}
-                                    className="workout-input w-full px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors pr-8"
+                                    className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                                   />
-                                  {!isSaved && !repsUnlocked && (
-                                    <button 
-                                      type="button" 
-                                      onClick={() => unlockReps(exercise.id, setIndex)}
-                                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-accent/40 hover:text-accent transition-colors"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
+                                  <span className="text-text-secondary/30 text-xs">✕</span>
+                                  
+                                  <div className="relative flex-1 w-0">
+                                    <input
+                                      type="number"
+                                      placeholder="Reps"
+                                      disabled={isSaved || !repsUnlocked}
+                                      value={logs[exercise.id]?.[setIndex]?.reps || ''}
+                                      onChange={(e) => updateLog(exercise.id, setIndex, 'reps', e.target.value)}
+                                      onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
+                                      onKeyDown={handleKeyDown}
+                                      className="workout-input w-full px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors pr-8"
+                                    />
+                                    {!isSaved && !repsUnlocked && (
+                                      <button 
+                                        type="button" 
+                                        onClick={() => unlockReps(exercise.id, setIndex)}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-text-secondary/40 hover:text-accent transition-colors"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
+
+                                {isDuoMode && (
+                                  <div className="flex items-center gap-3 mt-1.5 border-t border-border/30 pt-3">
+                                    <div className="w-8 flex justify-center"><Users className="w-4 h-4 text-accent/70" /></div>
+                                    
+                                    <input
+                                      type="number"
+                                      placeholder="Kg (Dupla)"
+                                      disabled={isSaved}
+                                      value={logs[exercise.id]?.[setIndex]?.partnerWeight || ''}
+                                      onChange={(e) => updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)}
+                                      onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
+                                      onKeyDown={handleKeyDown}
+                                      className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
+                                    />
+                                    <span className="text-accent/30 text-xs">✕</span>
+                                    
+                                    <div className="relative flex-1 w-0">
+                                      <input
+                                        type="number"
+                                        placeholder="Reps (Dupla)"
+                                        disabled={isSaved || !repsUnlocked}
+                                        value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
+                                        onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
+                                        onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
+                                        onKeyDown={handleKeyDown}
+                                        className="workout-input w-full px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors pr-8"
+                                      />
+                                      {!isSaved && !repsUnlocked && (
+                                        <button 
+                                          type="button" 
+                                          onClick={() => unlockReps(exercise.id, setIndex)}
+                                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-accent/40 hover:text-accent transition-colors"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
+                            )
+                          })}
+                        </div>
 
-                    <div className="px-4 pb-4">
-                      {isSaved ? (
-                        <button
-                          onClick={() => setSavedExercises(prev => ({ ...prev, [exercise.id]: false }))}
-                          className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
-                        >
-                          <Pencil className="w-4 h-4" /> Editar Séries
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleSaveExercise(exercise.id)}
-                          disabled={isSaving}
-                          className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
-                        >
-                          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Save className="w-4 h-4" /> Salvar Séries</>}
-                        </button>
-                      )}
-                    </div>
-
+                        <div className="px-4 sm:px-5 pb-5">
+                          {isSaved ? (
+                            <button
+                              onClick={() => {
+                                setSavedExercises(prev => ({ ...prev, [exercise.id]: false }))
+                              }}
+                              className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
+                            >
+                              <Pencil className="w-4 h-4" /> Editar Séries
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleSaveExercise(exercise.id)}
+                              disabled={isSaving}
+                              className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
+                            >
+                              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Save className="w-4 h-4" /> Salvar Séries</>}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               })}

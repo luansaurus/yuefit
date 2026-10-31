@@ -9,6 +9,60 @@ export const instant = false
 
 const DAYS_MAP = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
+// Novo componente para padronizar os cards e sempre mostrar o preview
+const WorkoutCard = ({ workout, isToday }: { workout: any, isToday: boolean }) => (
+  <Link 
+    href={`/workout/${workout.id}`}
+    className={`group block glass-card p-6 sm:p-8 rounded-[2rem] hover:shadow-neon hover:-translate-y-1 transition-all duration-300 relative overflow-hidden ${isToday ? 'border-t-accent/30' : 'border-t-border'}`}
+  >
+    <div className={`absolute top-0 right-0 w-48 h-48 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none transition-colors ${isToday ? 'bg-accent/10 group-hover:bg-accent/20' : 'bg-text-secondary/5 group-hover:bg-text-secondary/10'}`} />
+    
+    <div className="flex justify-between items-start relative z-10">
+      <div className="flex-1">
+        <h4 className="text-3xl font-heading font-bold text-text-primary mb-3">{workout.name}</h4>
+        <div className="flex items-center gap-3 text-sm text-text-secondary font-bold uppercase tracking-wider text-[10px]">
+          <span className="flex items-center gap-1.5 bg-surface-hover px-3 py-1.5 rounded-lg border border-border/50">
+            <Dumbbell className="w-3.5 h-3.5" /> {workout.workout_exercises?.length || 0} exercícios
+          </span>
+          {workout.is_duo && (
+            <span className="flex items-center gap-1.5 text-accent bg-accent/10 px-3 py-1.5 rounded-lg border border-accent/20">
+              <Users className="w-3.5 h-3.5" /> Modo Dupla
+            </span>
+          )}
+        </div>
+
+        {/* PREVIEW DOS EXERCÍCIOS */}
+        <div className="mt-6 pt-6 border-t border-border/50 space-y-4">
+          {workout.workout_exercises
+            ?.sort((a: any, b: any) => a.sort_order - b.sort_order)
+            .map((we: any, idx: number) => (
+            <div key={idx} className="text-sm">
+              <p className="text-text-primary font-bold flex items-center flex-wrap gap-2">
+                <span><span className={`${isToday ? 'text-accent' : 'text-text-secondary'} font-mono text-xs`}>{idx + 1}.</span> {we.exercises?.name}</span>
+                {we.technique && (
+                  <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border ${isToday ? 'bg-accent/20 text-accent border-accent/20' : 'bg-surface-hover text-text-secondary border-border'}`}>
+                    {we.technique}
+                  </span>
+                )}
+              </p>
+              {we.notes && (
+                <p className="text-text-secondary/80 text-xs pl-5 mt-1.5 flex items-start gap-1.5">
+                  <AlignLeft className={`w-3 h-3 shrink-0 mt-0.5 ${isToday ? 'text-accent/50' : 'text-text-secondary/50'}`} />
+                  <span className="italic">{we.notes}</span>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-lg ml-6 ${isToday ? 'bg-accent text-[#09090b]' : 'bg-surface border border-border text-text-secondary group-hover:border-accent group-hover:text-accent'}`}>
+        <Play className="w-7 h-7 fill-current ml-1" />
+      </div>
+    </div>
+  </Link>
+)
+
 export default async function WorkoutSelectorPage() {
   await connection()
 
@@ -104,58 +158,7 @@ export default async function WorkoutSelectorPage() {
             {todayWorkouts.length > 0 ? (
               <div className="flex flex-col gap-5">
                 {todayWorkouts.map(workout => (
-                  <Link 
-                    key={workout.id} 
-                    href={`/workout/${workout.id}`}
-                    className="group block glass-card p-6 sm:p-8 rounded-[2rem] border-t-accent/30 hover:shadow-neon hover:-translate-y-1 transition-all duration-300 relative overflow-hidden"
-                  >
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-accent/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none group-hover:bg-accent/20 transition-colors" />
-                    
-                    <div className="flex justify-between items-start relative z-10">
-                      <div className="flex-1">
-                        <h4 className="text-3xl font-heading font-bold text-text-primary mb-3">{workout.name}</h4>
-                        <div className="flex items-center gap-3 text-sm text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-                          <span className="flex items-center gap-1.5 bg-surface-hover px-3 py-1.5 rounded-lg border border-border/50">
-                            <Dumbbell className="w-3.5 h-3.5" /> {workout.workout_exercises?.length || 0} exercícios
-                          </span>
-                          {workout.is_duo && (
-                            <span className="flex items-center gap-1.5 text-accent bg-accent/10 px-3 py-1.5 rounded-lg border border-accent/20">
-                              <Users className="w-3.5 h-3.5" /> Modo Dupla
-                            </span>
-                          )}
-                        </div>
-
-                        {/* PREVIEW DOS EXERCÍCIOS, TÉCNICAS E NOTAS */}
-                        <div className="mt-6 pt-6 border-t border-border/50 space-y-4">
-                          {workout.workout_exercises
-                            ?.sort((a: any, b: any) => a.sort_order - b.sort_order)
-                            .map((we: any, idx: number) => (
-                            <div key={idx} className="text-sm">
-                              <p className="text-text-primary font-bold flex items-center flex-wrap gap-2">
-                                <span><span className="text-accent font-mono text-xs">{idx + 1}.</span> {we.exercises?.name}</span>
-                                {/* TAG DA TÉCNICA AQUI */}
-                                {we.technique && (
-                                  <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-accent/20 text-accent border border-accent/20">
-                                    {we.technique}
-                                  </span>
-                                )}
-                              </p>
-                              {we.notes && (
-                                <p className="text-text-secondary/80 text-xs pl-5 mt-1.5 flex items-start gap-1.5">
-                                  <AlignLeft className="w-3 h-3 shrink-0 text-accent/50 mt-0.5" />
-                                  <span className="italic">{we.notes}</span>
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="w-16 h-16 rounded-2xl bg-accent text-[#09090b] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-lg ml-6">
-                        <Play className="w-7 h-7 fill-current ml-1" />
-                      </div>
-                    </div>
-                  </Link>
+                  <WorkoutCard key={workout.id} workout={workout} isToday={true} />
                 ))}
               </div>
             ) : (
@@ -172,26 +175,9 @@ export default async function WorkoutSelectorPage() {
                 <Dumbbell className="w-5 h-5" /> Fugindo da Rotina?
               </h3>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex flex-col gap-5">
                 {otherWorkouts.map(workout => (
-                  <Link 
-                    key={workout.id} 
-                    href={`/workout/${workout.id}`}
-                    className="group glass p-5 rounded-2xl flex justify-between items-center hover:border-accent/50 hover:bg-surface-hover/50 transition-all"
-                  >
-                    <div>
-                      <h4 className="font-bold text-text-primary group-hover:text-accent transition-colors">{workout.name}</h4>
-                      <p className="text-[10px] uppercase tracking-wider font-bold text-text-secondary mt-1 flex items-center gap-2">
-                        {workout.target_days && workout.target_days.length > 0 
-                          ? workout.target_days.map((d: number) => DAYS_MAP[d].slice(0, 3)).join(', ') 
-                          : 'Livre'}
-                        {workout.is_duo && <Users className="w-3 h-3 text-accent" />}
-                      </p>
-                    </div>
-                    <div className="w-10 h-10 rounded-full bg-surface border border-border flex items-center justify-center text-text-secondary group-hover:bg-accent group-hover:text-[#09090b] group-hover:border-accent transition-all shadow-sm">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    </div>
-                  </Link>
+                  <WorkoutCard key={workout.id} workout={workout} isToday={false} />
                 ))}
               </div>
             </section>
