@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame } from 'lucide-react'
 import Header from '@/components/Header'
+import WorkoutCalendar from '@/components/WorkoutCalendar'
 
 export const instant = false
 
@@ -34,9 +35,23 @@ export default async function Dashboard() {
   const { count: sessionsCount } = await supabase
     .from('workout_sessions')
     .select('*', { count: 'exact', head: true })
+    .eq('user_id', user.id)
     .not('completed_at', 'is', null)
 
-  // 1. Busca para verificar se existe um treino em andamento (sem data de finalização)
+  const { data: recentSessions } = await supabase
+    .from('workout_sessions')
+    .select(`
+      id,
+      started_at,
+      completed_at,
+      workouts ( name ),
+      workout_logs ( id )
+    `)
+    .eq('user_id', user.id)
+    .not('completed_at', 'is', null)
+    .order('completed_at', { ascending: false })
+    .limit(50) 
+
   const { data: ongoingSession } = await supabase
     .from('workout_sessions')
     .select('workout_id')
@@ -44,7 +59,6 @@ export default async function Dashboard() {
     .is('completed_at', null)
     .maybeSingle()
 
-  // 2. Define o link e o texto com base no resultado
   const hasOngoingWorkout = !!ongoingSession
   const targetHref = hasOngoingWorkout ? `/workout/${ongoingSession.workout_id}` : '/workout/start'
   const buttonText = hasOngoingWorkout ? 'CONTINUAR TREINO' : 'INICIAR TREINO'
@@ -52,7 +66,6 @@ export default async function Dashboard() {
   return (
     <div className="min-h-screen pb-24 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       
-      {/* Luzes de Fundo (Aura Neon) */}
       <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-accent/10 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       <div className="absolute top-[20%] right-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       
@@ -61,8 +74,7 @@ export default async function Dashboard() {
 
         <main className="max-w-3xl mx-auto px-6 mt-8">
           
-          {/* Boas-vindas Premium */}
-          <div className="mb-10 animate-fade-in-up">
+          <div className="mb-8 animate-fade-in-up">
             <p className="text-text-secondary text-xs font-bold uppercase tracking-[0.2em] mb-2 flex items-center gap-2">
               <Flame className="w-4 h-4 text-accent" /> Hora de treinar!
             </p>
@@ -98,29 +110,37 @@ export default async function Dashboard() {
                 </div>
               </div>
 
-              {/* Status Rápido (Mini Widgets) */}
-              <div className="grid grid-cols-2 gap-4 animate-fade-in-up delay-200">
-                <Link href="/routines" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon">
-                  <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border">
-                    <Dumbbell className="w-5 h-5 text-text-secondary" />
-                  </div>
-                  <div>
-                    <p className="text-3xl font-heading font-bold text-text-primary">
-                      {Array.isArray(latestRoutine.workouts) ? latestRoutine.workouts[0]?.count : 0}
-                    </p>
-                    <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Treinos na Ficha</p>
-                  </div>
-                </Link>
+              {/* GRID: CALENDÁRIO LADO A LADO COM OS WIDGETS */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in-up delay-150 mb-10">
                 
-                <Link href="/history" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon">
-                  <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border group-hover:bg-accent/10 group-hover:border-accent/20 transition-colors">
-                    <ArrowRight className="w-5 h-5 text-text-secondary group-hover:text-accent transform group-hover:translate-x-1 transition-all" />
-                  </div>
-                  <div>
-                    <p className="text-3xl font-heading font-bold text-text-primary">{sessionsCount || 0}</p>
-                    <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Sessões Feitas</p>
-                  </div>
-                </Link>
+                {/* Lado Esquerdo: Calendário */}
+                <WorkoutCalendar sessions={recentSessions || []} title="Consistência" />
+
+                {/* Lado Direito: Mini Widgets */}
+                <div className="grid grid-cols-2 md:grid-cols-1 gap-4">
+                  <Link href="/routines" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon h-full">
+                    <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border">
+                      <Dumbbell className="w-5 h-5 text-text-secondary" />
+                    </div>
+                    <div>
+                      <p className="text-3xl font-heading font-bold text-text-primary">
+                        {Array.isArray(latestRoutine.workouts) ? latestRoutine.workouts[0]?.count : 0}
+                      </p>
+                      <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Treinos na Ficha</p>
+                    </div>
+                  </Link>
+                  
+                  <Link href="/history" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon h-full">
+                    <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border group-hover:bg-accent/10 group-hover:border-accent/20 transition-colors">
+                      <ArrowRight className="w-5 h-5 text-text-secondary group-hover:text-accent transform group-hover:translate-x-1 transition-all" />
+                    </div>
+                    <div>
+                      <p className="text-3xl font-heading font-bold text-text-primary">{sessionsCount || 0}</p>
+                      <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Sessões Feitas</p>
+                    </div>
+                  </Link>
+                </div>
+
               </div>
               
             </div>
