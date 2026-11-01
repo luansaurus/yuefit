@@ -24,7 +24,9 @@ export default async function ProfilePage() {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
+  // 1. Busca Usuário e Parceiro
   const { data: userData } = await supabase.from('users').select('*').eq('id', user.id).single()
+  const partnerId = userData?.partner_id
 
   const { data: latestMeasurement } = await supabase
     .from('user_measurements')
@@ -45,24 +47,27 @@ export default async function ProfilePage() {
     weight: Number(m.weight_kg)
   })) || [] 
 
-  const { count: workoutsCount } = await supabase
-    .from('workout_sessions')
-    .select('*', { count: 'exact', head: true })
-    .not('completed_at', 'is', null)
-
-  const { data: recentSessions } = await supabase
+  // 2. Busca UNIFICADA de Sessões (Suas e da Dupla)
+  const orQuery = partnerId ? `user_id.eq.${user.id},user_id.eq.${partnerId}` : `user_id.eq.${user.id}`
+  
+  const { data: allRawSessions } = await supabase
     .from('workout_sessions')
     .select(`
-      id,
-      started_at,
-      completed_at,
+      id, user_id, started_at, completed_at,
       workouts ( name ),
-      workout_logs ( id )
+      workout_logs ( id, is_partner )
     `)
-    .eq('user_id', user.id)
+    .or(orQuery)
     .not('completed_at', 'is', null)
     .order('completed_at', { ascending: false })
-    .limit(50) 
+
+  // 3. Filtra apenas treinos válidos para você
+  const validSessions = allRawSessions?.filter(s => 
+    s.user_id === user.id || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
+  ) || []
+
+  const workoutsCount = validSessions.length
+  const recentSessions = validSessions.slice(0, 50)
 
   const userName = userData?.name || user.user_metadata?.name || 'Atleta'
   const memberSince = new Date(userData?.created_at || user.created_at).toLocaleDateString('pt-BR', { year: 'numeric', month: 'long' })
@@ -115,20 +120,16 @@ export default async function ProfilePage() {
                 <span className="text-xs font-bold uppercase tracking-wider">Treinos Feitos</span>
               </div>
               <span className="text-2xl font-bold text-text-primary">
-                {workoutsCount || 0}
+                {workoutsCount}
               </span>
             </div>
           </div>
 
-          {/* GRID LADO A LADO (Desktop) / EMPILHADO (Mobile) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10 animate-fade-in-up delay-150">
-            
-            {/* COLUNA ESQUERDA: Calendário (Agora com o novo título) */}
             <div className="h-full">
-              <WorkoutCalendar sessions={recentSessions || []} title="Frequência e histórico de treinos" />
+              <WorkoutCalendar sessions={recentSessions} title="Frequência e histórico de treinos" />
             </div>
 
-            {/* COLUNA DIREITA: Evolução Física (Sozinha agora) */}
             <div className="h-full">
               <div className="glass p-6 rounded-[2rem] border border-border/50 shadow-sm h-full flex flex-col">
                 <div className="flex justify-between items-center mb-4">
@@ -143,7 +144,6 @@ export default async function ProfilePage() {
                 </div>
               </div>
             </div>
-
           </div>
           
           <div className="animate-fade-in-up delay-300">

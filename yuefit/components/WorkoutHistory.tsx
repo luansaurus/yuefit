@@ -2,7 +2,6 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { Activity, Calendar, Clock, Dumbbell, TrendingUp, TrendingDown, Minus, ChevronDown, AlignLeft } from 'lucide-react'
 
-// Funções utilitárias
 const getDuration = (start: string, end: string) => {
   const diff = new Date(end).getTime() - new Date(start).getTime()
   return Math.max(1, Math.floor(diff / 60000))
@@ -32,46 +31,54 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
     { cookies: { getAll() { return cookieStore.getAll() } } }
   )
 
-  // Agora buscamos também as notas originais do exercício na ficha (workout_exercises)
+  // 1. Busca quem é o parceiro
+  const { data: userData } = await supabase.from('users').select('partner_id').eq('id', userId).single()
+  const partnerId = userData?.partner_id
+
+  // 2. Cria a regra: Buscar sessões minhas OU sessões do meu parceiro
+  const orQuery = partnerId ? `user_id.eq.${userId},user_id.eq.${partnerId}` : `user_id.eq.${userId}`
+
   let query = supabase
     .from('workout_sessions')
     .select(`
-      id, started_at, completed_at,
+      id, user_id, started_at, completed_at,
       workouts ( 
         name,
-        workout_exercises (
-          exercise_id,
-          notes
-        )
+        workout_exercises ( exercise_id, notes )
       ),
       workout_logs (
         id, weight, reps, is_partner, set_number, exercise_id,
         exercises ( name )
       )
     `)
-    .eq('user_id', userId)
+    .or(orQuery)
     .not('completed_at', 'is', null)
     .order('completed_at', { ascending: false })
 
-  if (limit) query = query.limit(limit)
+  const { data: rawSessions } = await query
 
-  const { data: sessions } = await query
+  // 3. Filtra: Exibe minhas sessões, ou sessões do parceiro onde EU fui registrado (is_partner = true)
+  const sessions = rawSessions?.filter(s => 
+    s.user_id === userId || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
+  ).slice(0, limit || undefined) || []
 
-  const getPreviousLog = (currentIndex: number, exerciseId: string, setNumber: number, isPartner: boolean) => {
-    if (!sessions) return null
+  // 4. Lógica Inteligente para comparar o histórico
+  const getPreviousLog = (currentIndex: number, exerciseId: string, setNumber: number, searchingForPartnerLog: boolean) => {
     for (let i = currentIndex + 1; i < sessions.length; i++) {
       const pastSession = sessions[i]
-      const match = pastSession.workout_logs.find((log: any) => 
-        log.exercise_id === exerciseId && 
-        log.set_number === setNumber && 
-        log.is_partner === isPartner
-      )
+      const match = pastSession.workout_logs.find((log: any) => {
+        if (log.exercise_id !== exerciseId || log.set_number !== setNumber) return false
+        
+        // Identifica de quem é este log com base em quem iniciou o treino
+        const isMyLog = pastSession.user_id === userId ? !log.is_partner : log.is_partner
+        return searchingForPartnerLog ? !isMyLog : isMyLog
+      })
       if (match) return match
     }
     return null
   }
 
-  if (!sessions || sessions.length === 0) {
+  if (sessions.length === 0) {
     return (
       <div className="text-center py-10 px-6 bg-surface/50 border border-border/50 rounded-2xl animate-fade-in-up">
         <Activity className="w-10 h-10 text-border mx-auto mb-3" />
@@ -87,7 +94,6 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
         const duration = getDuration(session.started_at, session.completed_at)
         const isLatest = sessionIndex === 0
         
-        // Puxa a estrutura de exercícios da ficha para resgatar as observações (notes)
         const workoutData: any = Array.isArray(session.workouts) ? session.workouts[0] : session.workouts
         const workoutExercises = workoutData?.workout_exercises || []
 
@@ -96,7 +102,6 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
         session.workout_logs.forEach((log: any) => {
           const exName = log.exercises?.name || 'Desconhecido'
           if (!exercisesMap.has(exName)) {
-            // Encontra a observação específica para este exercício
             const exerciseInfo = workoutExercises.find((we: any) => we.exercise_id === log.exercise_id)
             exercisesMap.set(exName, { 
               exerciseId: log.exercise_id, 
@@ -110,10 +115,13 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
             exData.sets[log.set_number] = { set_number: log.set_number, personal: null, partner: null }
           }
 
-          if (log.is_partner) {
-            exData.sets[log.set_number].partner = log
-          } else {
+          // A MÁGICA ACONTECE AQUI: Determina se o log é seu ou da dupla, cruzando o dono da sessão!
+          const isMyLog = session.user_id === userId ? !log.is_partner : log.is_partner
+
+          if (isMyLog) {
             exData.sets[log.set_number].personal = log
+          } else {
+            exData.sets[log.set_number].partner = log
           }
         })
 
@@ -159,7 +167,6 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
                       </summary>
                       
                       <div className="border-t border-border/30">
-                        {/* A OBSERVAÇÃO ENTRA AQUI! */}
                         {data.notes && (
                           <div className="px-4 py-3 bg-surface-hover/30 border-b border-border/30 text-xs text-text-secondary flex items-start gap-2">
                             <AlignLeft className="w-4 h-4 shrink-0 mt-0.5 text-accent/50" /> 

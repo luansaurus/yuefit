@@ -21,9 +21,11 @@ export default async function Dashboard() {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  const { data: userData } = await supabase.from('users').select('name').eq('id', user.id).single()
+  // 1. Busca dados do usuário E do Parceiro
+  const { data: userData } = await supabase.from('users').select('name, partner_id').eq('id', user.id).single()
   const userName = userData?.name || user.user_metadata?.name || 'Atleta'
   const firstName = userName.split(' ')[0]
+  const partnerId = userData?.partner_id
 
   const { data: latestRoutine } = await supabase
     .from('routines')
@@ -32,25 +34,27 @@ export default async function Dashboard() {
     .limit(1)
     .single()
 
-  const { count: sessionsCount } = await supabase
-    .from('workout_sessions')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .not('completed_at', 'is', null)
-
-  const { data: recentSessions } = await supabase
+  // 2. Busca UNIFICADA (Traz os seus treinos e os iniciados pela dupla)
+  const orQuery = partnerId ? `user_id.eq.${user.id},user_id.eq.${partnerId}` : `user_id.eq.${user.id}`
+  
+  const { data: allRawSessions } = await supabase
     .from('workout_sessions')
     .select(`
-      id,
-      started_at,
-      completed_at,
+      id, user_id, started_at, completed_at,
       workouts ( name ),
-      workout_logs ( id )
+      workout_logs ( id, is_partner )
     `)
-    .eq('user_id', user.id)
+    .or(orQuery)
     .not('completed_at', 'is', null)
     .order('completed_at', { ascending: false })
-    .limit(50) 
+
+  // 3. Filtra: mantém sessões que VOCÊ iniciou, ou que o PARCEIRO iniciou mas você tem logs marcados (is_partner = true)
+  const validSessions = allRawSessions?.filter(s => 
+    s.user_id === user.id || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
+  ) || []
+
+  const sessionsCount = validSessions.length
+  const recentSessions = validSessions.slice(0, 50)
 
   const { data: ongoingSession } = await supabase
     .from('workout_sessions')
@@ -86,7 +90,6 @@ export default async function Dashboard() {
           {latestRoutine ? (
             <div className="space-y-6">
               
-              {/* Card Principal - O GIGANTE BOTÃO DE INICIAR */}
               <div className="relative group animate-fade-in-up delay-100">
                 <div className="absolute -inset-0.5 bg-gradient-to-b from-accent/40 to-transparent rounded-[2rem] blur-xl opacity-40 group-hover:opacity-70 transition duration-700"></div>
                 
@@ -110,13 +113,9 @@ export default async function Dashboard() {
                 </div>
               </div>
 
-              {/* GRID: CALENDÁRIO LADO A LADO COM OS WIDGETS */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in-up delay-150 mb-10">
-                
-                {/* Lado Esquerdo: Calendário */}
-                <WorkoutCalendar sessions={recentSessions || []} title="Consistência" />
+                <WorkoutCalendar sessions={recentSessions} title="Consistência" />
 
-                {/* Lado Direito: Mini Widgets */}
                 <div className="grid grid-cols-2 md:grid-cols-1 gap-4">
                   <Link href="/routines" className="glass p-5 rounded-2xl flex flex-col justify-between group cursor-pointer hover:border-accent/40 transition-all hover:shadow-neon h-full">
                     <div className="w-10 h-10 rounded-full bg-surface-hover flex items-center justify-center mb-4 border border-border">
@@ -135,12 +134,11 @@ export default async function Dashboard() {
                       <ArrowRight className="w-5 h-5 text-text-secondary group-hover:text-accent transform group-hover:translate-x-1 transition-all" />
                     </div>
                     <div>
-                      <p className="text-3xl font-heading font-bold text-text-primary">{sessionsCount || 0}</p>
+                      <p className="text-3xl font-heading font-bold text-text-primary">{sessionsCount}</p>
                       <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Sessões Feitas</p>
                     </div>
                   </Link>
                 </div>
-
               </div>
               
             </div>
