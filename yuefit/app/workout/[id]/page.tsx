@@ -28,6 +28,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [canceling, setCanceling] = useState(false)
   const [workout, setWorkout] = useState<Workout | null>(null)
   
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
@@ -38,13 +39,15 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [savingExercise, setSavingExercise] = useState<Record<string, boolean>>({})
   
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
-  
   const [unlockedReps, setUnlockedReps] = useState<Record<string, Record<number, boolean>>>({})
   
   const [logs, setLogs] = useState<Record<string, Record<number, any>>>({})
   const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) 
   
   const [previousLogs, setPreviousLogs] = useState<Record<string, any>>({})
+
+  // Estado para modal de cancelamento
+  const [showCancelModal, setShowCancelModal] = useState(false)
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -201,6 +204,18 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }
   }
 
+  const handleCancelWorkout = async () => {
+    if (!sessionId) {
+      router.push('/')
+      return
+    }
+    setCanceling(true)
+    // Apaga a sessão atual (os logs são deletados em cascata pelo banco)
+    await supabase.from('workout_sessions').delete().eq('id', sessionId)
+    router.push('/')
+    router.refresh()
+  }
+
   const updateLog = (exerciseId: string, setIndex: number, field: string, value: string) => {
     if (savedExercises[exerciseId]) return
     setLogs(prev => ({
@@ -323,25 +338,20 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     router.refresh()
   }
 
-  // ==========================================
-  // FUNÇÃO REORDENAR COM CLIQUES (MOBILE FRIENDLY)
-  // ==========================================
   const moveExercise = (index: number, direction: 'up' | 'down') => {
     if (!workout) return
     const newExercises = [...workout.exercises]
 
     if (direction === 'up' && index > 0) {
-      // Inverte com o de cima
       const temp = newExercises[index - 1]
       newExercises[index - 1] = newExercises[index]
       newExercises[index] = temp
     } else if (direction === 'down' && index < newExercises.length - 1) {
-      // Inverte com o de baixo
       const temp = newExercises[index + 1]
       newExercises[index + 1] = newExercises[index]
       newExercises[index] = temp
     } else {
-      return // Sem movimento
+      return
     }
 
     setWorkout({ ...workout, exercises: newExercises })
@@ -353,18 +363,50 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   return (
     <div className="min-h-screen bg-background text-text-primary pb-24 relative overflow-hidden">
       
+      {/* MODAL DE CANCELAMENTO */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-surface border border-border/50 p-6 rounded-3xl max-w-sm w-full shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-xl font-heading font-bold text-text-primary mb-2 text-center">Cancelar Treino?</h3>
+            <p className="text-sm text-text-secondary mb-6 text-center">
+              Você perderá todo o progresso não salvo desta sessão. Deseja realmente abortar?
+            </p>
+            <div className="flex gap-3 w-full">
+              <button onClick={() => setShowCancelModal(false)} className="flex-1 py-3 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover transition-colors">
+                Não, voltar
+              </button>
+              <button onClick={handleCancelWorkout} disabled={canceling} className="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 transition-colors shadow-[0_0_15px_rgba(239,68,68,0.3)]">
+                {canceling ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sim, abortar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="fixed top-[-10%] left-[-10%] w-[50%] h-[50%] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       <div className="fixed bottom-[10%] right-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
 
       <div className="relative z-10">
-        <header className="bg-background/80 backdrop-blur-xl border-b border-border/50 sticky top-0 z-50 px-6 h-16 flex items-center justify-between">
+        <header className="bg-background/80 backdrop-blur-xl border-b border-border/50 sticky top-0 z-50 px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Timer className={`w-5 h-5 ${sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'}`} />
-            <h1 className="font-heading font-extrabold text-lg tracking-wide">{workout.name}</h1>
+            <h1 className="font-heading font-extrabold text-lg tracking-wide truncate max-w-[150px] sm:max-w-xs">{workout.name}</h1>
           </div>
-          <button onClick={() => router.push('/')} className="p-2 -mr-2 text-text-secondary hover:text-red-500 transition-colors">
-            <X className="w-6 h-6" />
-          </button>
+          
+          <div className="flex items-center gap-4">
+            {/* NOVO: Toggle de Parceiro Global visível durante o treino! */}
+            {sessionId && (
+              <button 
+                onClick={() => setIsDuoMode(!isDuoMode)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}
+              >
+                <Users className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Dupla</span>
+              </button>
+            )}
+            <button onClick={() => sessionId ? setShowCancelModal(true) : router.push('/')} className="p-2 -mr-2 text-text-secondary hover:text-red-500 transition-colors">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
         </header>
 
         <main className="max-w-3xl mx-auto px-4 sm:px-6 mt-6">
