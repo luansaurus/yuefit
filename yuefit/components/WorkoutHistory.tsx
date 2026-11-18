@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Activity, Dumbbell, TrendingUp, TrendingDown, Minus, ChevronDown, AlignLeft, Pencil } from 'lucide-react'
 import DeleteSessionButton from '@/components/DeleteSessionButton'
+import ShareSessionButton from '@/components/ShareSessionButton'
 
 const getProgression = (current: any, previous: any) => {
   if (!previous) return null
@@ -133,6 +134,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
               </div>
               
               <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-3">
+                <ShareSessionButton sessionId={session.id} userId={userId} />
                 <Link 
                   href={`/workout/${session.id}/edit`}
                   className="flex items-center justify-center p-1.5 sm:p-2 text-text-secondary/50 hover:text-accent hover:bg-accent/10 rounded-lg transition-all active:scale-95"

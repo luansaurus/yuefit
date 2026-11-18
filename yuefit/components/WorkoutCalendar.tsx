@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Flame, Snowflake, SunMedium, Dumbbell, Calendar as CalendarIcon, Clock, ChevronDown } from 'lucide-react'
+import ShareSessionButton from '@/components/ShareSessionButton'
 
 const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate()
 const getFirstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay()
@@ -156,9 +157,11 @@ export default function WorkoutCalendar({ sessions, title = "Consistência" }: {
                           <Clock className="w-2.5 h-2.5" /> {new Date(session.completed_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
+                      <ShareSessionButton sessionId={session.id} />
                       <span className="text-[10px] font-bold bg-accent/10 text-accent px-1.5 py-0.5 rounded border border-accent/20">
                         {session.workout_logs?.length || 0} Sets
                       </span>
+                      
                     </div>
                   ))}
                 </div>
