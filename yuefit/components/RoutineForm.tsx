@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Trash2, Dumbbell, Loader2, FolderOpen, GripVertical } from 'lucide-react'
 import Link from 'next/link'
+import DumbbellLoader from '@/components/DumbbellLoader'
 
 type ExerciseInput = {
   id: string
@@ -41,8 +42,6 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
 
   const [dbExercises, setDbExercises] = useState<{name: string, muscle_group: string}[]>([])
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
-  
-  // ESTADOS DO DRAG AND DROP
   const [draggedExerciseId, setDraggedExerciseId] = useState<string | null>(null)
 
   const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
@@ -155,10 +154,8 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
     setWorkouts(workouts.map(w => w.id === workoutId ? { ...w, exercises: w.exercises.map(e => e.id === exerciseId ? { ...e, [field]: value } : e) } : w))
   }
 
-  // LÓGICA DE DRAG AND DROP (ARRASTE E SOLTE)
   const handleDragStart = (e: React.DragEvent, exerciseId: string) => {
     setDraggedExerciseId(exerciseId)
-    // Efeito visual sutil de quem está sendo arrastado
     e.currentTarget.classList.add('opacity-50', 'scale-[0.98]')
   }
 
@@ -168,7 +165,7 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
   }
 
   const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault() // Necessário para permitir o "drop"
+    e.preventDefault()
   }
 
   const handleDrop = (e: React.DragEvent, targetExerciseId: string, workoutId: string) => {
@@ -183,7 +180,6 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
         const draggedIndex = newExercises.findIndex(ex => ex.id === draggedExerciseId)
         const targetIndex = newExercises.findIndex(ex => ex.id === targetExerciseId)
 
-        // Remove o arrastado da posição antiga e insere na nova
         const [draggedItem] = newExercises.splice(draggedIndex, 1)
         newExercises.splice(targetIndex, 0, draggedItem)
 
@@ -263,7 +259,6 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
       router.refresh()
     } catch (error: any) {
       alert('Erro ao salvar: ' + error.message)
-    } finally {
       setLoading(false)
     }
   }
@@ -271,11 +266,13 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
   const activeWorkout = workouts.find(w => w.id === activeWorkoutId)
 
   if (fetching) {
-    return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="w-10 h-10 animate-spin text-accent" /></div>
+    return <DumbbellLoader fullScreen text="Carregando ficha..." />
   }
 
   return (
     <div className="min-h-screen pb-32 bg-background relative selection:bg-accent/30 selection:text-accent">
+      {loading && <DumbbellLoader fullScreen text="Salvando ficha..." />}
+
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0" />
 
       <header className="border-b border-border/50 bg-background/60 backdrop-blur-xl sticky top-0 z-50">
@@ -372,10 +369,10 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
                   <Dumbbell className="w-4 h-4" /> Exercícios
                 </h3>
                 
-                {activeWorkout.exercises.map((ex, index) => (
+                {activeWorkout.exercises.map((ex) => (
                   <div 
                     key={ex.id} 
-                    draggable // ATIVA O ARRASTE NESTE CONTAINER
+                    draggable
                     onDragStart={(e) => handleDragStart(e, ex.id)}
                     onDragEnd={handleDragEnd}
                     onDragOver={handleDragOver}
@@ -384,14 +381,11 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
                       activeSearchId === ex.id ? 'border-accent/50 shadow-md' : 'border-border/50 hover:border-accent/30'
                     } ${draggedExerciseId === ex.id ? 'opacity-50 scale-95 border-dashed border-accent' : ''}`}
                   >
-                    {/* Haste colorida lateral */}
                     <div className={`w-1.5 bg-border/50 transition-colors rounded-l-2xl ${activeSearchId === ex.id ? 'bg-accent' : 'group-hover:bg-accent/50'}`} />
                     
                     <div className="flex-1 p-4">
-                      
                       <div className="flex justify-between items-start gap-4 mb-3">
                         <div className="flex-1 flex items-center gap-3 relative">
-                          {/* ÍCONE DE GRIP: Cursor de agarrar */}
                           <div className="cursor-grab active:cursor-grabbing p-1 -ml-1 hover:bg-surface-hover rounded-md transition-colors">
                             <GripVertical className="w-4 h-4 text-text-secondary/50" />
                           </div>
@@ -417,7 +411,7 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
                                   <button
                                     key={dbEx.name} type="button"
                                     onMouseDown={(e) => {
-                                      e.preventDefault(); 
+                                      e.preventDefault()
                                       updateExercise(activeWorkout.id, ex.id, 'name', dbEx.name)
                                       setActiveSearchId(null)
                                     }}
@@ -474,7 +468,7 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
                 ))}
               </div>
 
-              <button type="button" onClick={() => handleAddExercise(activeWorkout.id)} className="w-full py-4 rounded-2xl border-2 border-dashed border-border/50 text-text-secondary font-bold hover:border-accent/50 hover:text-accent hover:bg-accent/5 transition-all flex items-center justify-center gap-2">
+              <button type="button" onClick={() => handleAddExercise(activeWorkout.id)} className="w-full py-4 rounded-2xl border-2 border-dashed border-border/50 text-text-secondary font-bold hover:border-accent/50 hover:text-accent hover:bg-accent/5 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
                 <Plus className="w-5 h-5" /> Adicionar Exercício
               </button>
             </div>
@@ -484,7 +478,7 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
 
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/80 backdrop-blur-xl border-t border-border/30 z-40">
         <div className="max-w-3xl mx-auto">
-          <button onClick={handleSubmit} disabled={loading} className="w-full py-4 bg-accent text-background rounded-2xl font-bold text-lg flex justify-center items-center gap-2 hover:brightness-110 shadow-[0_0_30px_rgba(var(--theme-accent-rgb),0.2)] disabled:opacity-70 transition-all">
+          <button onClick={handleSubmit} disabled={loading} className="w-full py-4 bg-accent text-background rounded-2xl font-bold text-lg flex justify-center items-center gap-2 hover:brightness-110 active:scale-[0.98] shadow-[0_0_30px_rgba(var(--theme-accent-rgb),0.2)] disabled:opacity-70 transition-all">
             {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Finalizar e Salvar'}
           </button>
         </div>

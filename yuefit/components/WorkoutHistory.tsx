@@ -116,10 +116,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
             key={session.id} 
             className="group bg-surface/50 border border-border/50 rounded-xl shadow-sm animate-fade-in-up transition-all [&_summary::-webkit-details-marker]:hidden"
           >
-            {/* CABEÇALHO EM UMA LINHA (SINGLE-LINE) */}
             <summary className="flex items-center justify-between p-3 sm:p-4 cursor-pointer hover:bg-surface-hover/60 transition-colors select-none outline-none">
-              
-              {/* DATA E TÍTULO */}
               <div className="flex items-center gap-3 truncate">
                 <div className="w-1 h-5 bg-accent/80 rounded-full shrink-0"></div>
                 <span className="text-[11px] sm:text-xs font-mono font-medium text-text-secondary shrink-0">
@@ -135,37 +132,29 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
                 )}
               </div>
               
-              {/* AÇÕES E SETA DE EXPANDIR */}
               <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-3">
-                
-                {/* BOTÃO DE EDITAR */}
                 <Link 
                   href={`/workout/${session.id}/edit`}
-                  className="flex items-center justify-center p-1.5 sm:p-2 text-text-secondary/50 hover:text-accent hover:bg-accent/10 rounded-lg transition-colors"
+                  className="flex items-center justify-center p-1.5 sm:p-2 text-text-secondary/50 hover:text-accent hover:bg-accent/10 rounded-lg transition-all active:scale-95"
                   title="Editar Treino"
                 >
-                  <Pencil className="w-4 h-4 sm:w-4 sm:h-4" />
+                  <Pencil className="w-4 h-4" />
                 </Link>
                 
-                {/* BOTÃO DE EXCLUIR */}
                 <DeleteSessionButton sessionId={session.id} />
                 
-                {/* SETA (CHEVRON) */}
                 <div className="p-1 sm:p-1.5 text-text-secondary/60 group-open:text-accent group-open:bg-accent/10 rounded-lg transition-colors">
                   <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5 group-open:rotate-180 transition-transform duration-300" />
                 </div>
-
               </div>
             </summary>
             
-            {/* CORPO DA SESSÃO (EXERCÍCIOS) - SÓ APARECE QUANDO ABRIR */}
             <div className="p-3 sm:p-4 bg-background/50 border-t border-border/30 space-y-3 rounded-b-xl">
               {Array.from(exercisesMap.entries()).map(([exerciseName, data], exIndex) => {
                 const setsArray = Object.values(data.sets).sort((a: any, b: any) => a.set_number - b.set_number)
 
                 return (
                   <div key={exIndex} className="bg-surface/80 rounded-lg border border-border/50 overflow-hidden shadow-sm">
-                    
                     <div className="p-3 flex justify-between items-center bg-background/30 border-b border-border/30">
                       <h4 className="text-sm font-bold text-text-primary flex items-center gap-2">
                         <Dumbbell className="w-3.5 h-3.5 text-accent/70" /> {exerciseName}
@@ -189,7 +178,6 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
 
                         return (
                           <div key={i} className="flex flex-col sm:flex-row justify-between items-stretch text-sm bg-background p-2 rounded-md border border-border/50 gap-2 sm:gap-0">
-                            
                             <div className="flex items-center justify-center sm:justify-start w-full sm:w-16 shrink-0 border-b sm:border-b-0 sm:border-r border-border/50 pb-1 sm:pb-0 mb-1 sm:mb-0">
                               <span className="font-mono text-[10px] uppercase font-bold text-text-secondary">{set.set_number}º Set</span>
                             </div>

@@ -2,8 +2,10 @@
 
 import { useState, useEffect, use } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
-import { X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp } from 'lucide-react'
+import { ArrowLeft, X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp } from 'lucide-react'
+import DumbbellLoader from '@/components/DumbbellLoader'
 
 type Exercise = {
   id: string
@@ -27,7 +29,9 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const router = useRouter()
   
   const [loading, setLoading] = useState(true)
+  const [starting, setStarting] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [savingStatus, setSavingStatus] = useState<string>('')
   const [canceling, setCanceling] = useState(false)
   const [workout, setWorkout] = useState<Workout | null>(null)
   
@@ -45,8 +49,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) 
   
   const [previousLogs, setPreviousLogs] = useState<Record<string, any>>({})
-
-  // Estado para modal de cancelamento
   const [showCancelModal, setShowCancelModal] = useState(false)
 
   const supabase = createBrowserClient(
@@ -184,14 +186,20 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   }, [workoutId, supabase])
 
   const handleStartWorkout = async () => {
-    if (!workout) return
+    if (!workout || starting) return
+    setStarting(true)
+
     if (existingSessionId) {
       setSessionId(existingSessionId)
+      setStarting(false)
       return
     }
 
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) {
+      setStarting(false)
+      return
+    }
 
     const { data, error } = await supabase
       .from('workout_sessions')
@@ -202,6 +210,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     if (data && !error) {
       setSessionId(data.id)
     }
+    setStarting(false)
   }
 
   const handleCancelWorkout = async () => {
@@ -210,7 +219,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
       return
     }
     setCanceling(true)
-    // Apaga a sessão atual (os logs são deletados em cascata pelo banco)
     await supabase.from('workout_sessions').delete().eq('id', sessionId)
     router.push('/')
     router.refresh()
@@ -230,44 +238,55 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }))
   }
 
-  const handleAutoSaveSet = async (exerciseId: string, setIndex: number, isPartner: boolean = false) => {
+  const handleAutoSaveSet = async (
+    exerciseId: string,
+    setIndex: number,
+    isPartner: boolean = false,
+    forceZero: boolean = false
+  ) => {
     if (!sessionId) return
-    const setData = logs[exerciseId]?.[setIndex]
-    if (!setData) return
+    const setData = logs[exerciseId]?.[setIndex] || {}
 
-    const weight = isPartner ? setData.partnerWeight : setData.weight
-    const reps = isPartner ? setData.partnerReps : setData.reps
+    const rawWeight = isPartner ? setData.partnerWeight : setData.weight
+    const rawReps = isPartner ? setData.partnerReps : setData.reps
 
-    if (!weight || !reps) return 
+    if (!forceZero && (!rawWeight || !rawReps)) return
+
+    const finalWeight = rawWeight !== undefined && rawWeight !== '' ? parseFloat(rawWeight) : 0
+    const finalReps = rawReps !== undefined && rawReps !== '' ? parseInt(rawReps, 10) : 0
 
     const logIdKey = isPartner ? 'partner' : 'personal'
     const existingId = logIds[exerciseId]?.[setIndex]?.[logIdKey]
 
     if (existingId) {
-      await supabase.from('workout_logs').update({
-        weight: parseFloat(weight),
-        reps: parseInt(reps)
-      }).eq('id', existingId)
+      await supabase
+        .from('workout_logs')
+        .update({ weight: finalWeight, reps: finalReps })
+        .eq('id', existingId)
     } else {
-      const { data } = await supabase.from('workout_logs').insert({
-        session_id: sessionId,
-        exercise_id: exerciseId,
-        set_number: setIndex + 1,
-        weight: parseFloat(weight),
-        reps: parseInt(reps),
-        is_partner: isPartner
-      }).select('id').single()
+      const { data } = await supabase
+        .from('workout_logs')
+        .insert({
+          session_id: sessionId,
+          exercise_id: exerciseId,
+          set_number: setIndex + 1,
+          weight: finalWeight,
+          reps: finalReps,
+          is_partner: isPartner,
+        })
+        .select('id')
+        .single()
 
       if (data) {
-        setLogIds(prev => ({
+        setLogIds((prev) => ({
           ...prev,
           [exerciseId]: {
             ...(prev[exerciseId] || {}),
             [setIndex]: {
               ...(prev[exerciseId]?.[setIndex] || {}),
-              [logIdKey]: data.id
-            }
-          }
+              [logIdKey]: data.id,
+            },
+          },
         }))
       }
     }
@@ -321,19 +340,24 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const handleFinishWorkout = async () => {
     if (!sessionId || !workout) return
     setSaving(true)
+    setSavingStatus('Salvando todas as séries...')
 
     for (const ex of workout.exercises) {
       if (!savedExercises[ex.id]) {
         for (let i = 0; i < ex.target_sets; i++) {
-          await handleAutoSaveSet(ex.id, i, false)
-          if (isDuoMode) await handleAutoSaveSet(ex.id, i, true)
+          await handleAutoSaveSet(ex.id, i, false, true)
+          if (isDuoMode) await handleAutoSaveSet(ex.id, i, true, true)
         }
       }
     }
 
-    await supabase.from('workout_sessions').update({ completed_at: new Date().toISOString() }).eq('id', sessionId)
+    setSavingStatus('Finalizando sessão de treino...')
+    await supabase
+      .from('workout_sessions')
+      .update({ completed_at: new Date().toISOString() })
+      .eq('id', sessionId)
 
-    setSaving(false)
+    setSavingStatus('Treino salvo! Voltando ao início...')
     router.push('/')
     router.refresh()
   }
@@ -357,25 +381,36 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     setWorkout({ ...workout, exercises: newExercises })
   }
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="w-8 h-8 animate-spin text-accent" /></div>
+  if (loading) return <DumbbellLoader fullScreen text="Preparando seu treino..." />
   if (!workout) return <div className="min-h-screen flex items-center justify-center text-text-primary">Treino não encontrado.</div>
 
   return (
     <div className="min-h-screen bg-background text-text-primary pb-24 relative overflow-hidden">
       
+      {/* OVERLAYS DE LOADING */}
+      {starting && <DumbbellLoader fullScreen text="Iniciando treino..." />}
+      {saving && <DumbbellLoader fullScreen text={savingStatus || 'Salvando treino...'} />}
+
       {/* MODAL DE CANCELAMENTO */}
       {showCancelModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-surface border border-border/50 p-6 rounded-3xl max-w-sm w-full shadow-2xl animate-in zoom-in-95 duration-200">
             <h3 className="text-xl font-heading font-bold text-text-primary mb-2 text-center">Cancelar Treino?</h3>
             <p className="text-sm text-text-secondary mb-6 text-center">
-              Você perderá todo o progresso não salvo desta sessão. Deseja realmente abortar?
+              Você perderá todo o progresso desta sessão. Se quiser apenas sair e continuar depois, use a seta de voltar no canto esquerdo.
             </p>
             <div className="flex gap-3 w-full">
-              <button onClick={() => setShowCancelModal(false)} className="flex-1 py-3 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover transition-colors">
+              <button
+                onClick={() => setShowCancelModal(false)}
+                className="flex-1 py-3 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover active:scale-[0.98] transition-all"
+              >
                 Não, voltar
               </button>
-              <button onClick={handleCancelWorkout} disabled={canceling} className="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 transition-colors shadow-[0_0_15px_rgba(239,68,68,0.3)]">
+              <button
+                onClick={handleCancelWorkout}
+                disabled={canceling}
+                className="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 active:scale-[0.98] transition-all shadow-[0_0_15px_rgba(239,68,68,0.3)]"
+              >
                 {canceling ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sim, abortar'}
               </button>
             </div>
@@ -388,25 +423,35 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
       <div className="relative z-10">
         <header className="bg-background/80 backdrop-blur-xl border-b border-border/50 sticky top-0 z-50 px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Timer className={`w-5 h-5 ${sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'}`} />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link
+              href="/"
+              title="Voltar ao início (mantém o treino em andamento)"
+              className="p-2 -ml-2 text-text-secondary hover:text-accent active:scale-95 transition-all rounded-lg"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </Link>
+            <Timer className={`w-5 h-5 shrink-0 ${sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'}`} />
             <h1 className="font-heading font-extrabold text-lg tracking-wide truncate max-w-[150px] sm:max-w-xs">{workout.name}</h1>
           </div>
           
-          <div className="flex items-center gap-4">
-            {/* NOVO: Toggle de Parceiro Global visível durante o treino! */}
-            {sessionId && (
+          {sessionId && (
+            <div className="flex items-center gap-3 shrink-0">
               <button 
                 onClick={() => setIsDuoMode(!isDuoMode)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}
               >
                 <Users className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Dupla</span>
               </button>
-            )}
-            <button onClick={() => sessionId ? setShowCancelModal(true) : router.push('/')} className="p-2 -mr-2 text-text-secondary hover:text-red-500 transition-colors">
-              <X className="w-6 h-6" />
-            </button>
-          </div>
+              <button
+                onClick={() => setShowCancelModal(true)}
+                title="Cancelar e descartar treino"
+                className="p-2 -mr-2 text-text-secondary hover:text-red-500 active:scale-95 transition-all"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+          )}
         </header>
 
         <main className="max-w-3xl mx-auto px-4 sm:px-6 mt-6">
@@ -439,7 +484,8 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
                 <button 
                   onClick={handleStartWorkout}
-                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl hover:brightness-110 shadow-neon transition-all"
+                  disabled={starting}
+                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
                 >
                   {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
                 </button>
@@ -459,13 +505,11 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                       isSaved ? 'border-accent/40 opacity-70' : 'border-border'
                     }`}
                   >
-                    
-                    {/* CONTROLES DE REORDENAÇÃO TÁTIL (CIMA/BAIXO) */}
                     <div className="flex flex-col items-center justify-center px-1 sm:px-2 border-r border-border/30 bg-surface-hover/20">
                       <button 
                         onClick={(e) => { e.stopPropagation(); moveExercise(exIndex, 'up') }}
                         disabled={exIndex === 0}
-                        className="p-2 -my-1 text-text-secondary/40 hover:text-accent disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-colors"
+                        className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
                       >
                         <ChevronUp className="w-5 h-5" />
                       </button>
@@ -473,14 +517,13 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                       <button 
                         onClick={(e) => { e.stopPropagation(); moveExercise(exIndex, 'down') }}
                         disabled={exIndex === workout.exercises.length - 1}
-                        className="p-2 -my-1 text-text-secondary/40 hover:text-accent disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-colors"
+                        className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
                       >
                         <ChevronDown className="w-5 h-5" />
                       </button>
                     </div>
 
                     <div className="flex-1">
-                      {/* CABEÇALHO CLICÁVEL (Toggle) */}
                       <div 
                         onClick={() => toggleExercise(exercise.id)}
                         className={`p-4 sm:p-5 flex justify-between items-start gap-4 cursor-pointer select-none transition-colors hover:bg-surface-hover/40 ${isExpanded ? 'bg-surface-hover/20 border-b border-border/30' : ''}`}
@@ -498,7 +541,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                             )}
                           </h3>
                           
-                          {/* OBSERVAÇÕES DIRETAMENTE NO TÍTULO */}
                           {exercise.notes && (
                             <p className="text-text-secondary/80 text-xs mt-2 flex items-start gap-1.5">
                               <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" /> 
@@ -522,7 +564,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                         </div>
                       </div>
 
-                      {/* CORPO DO EXERCÍCIO EXPANSÍVEL */}
                       {isExpanded && (
                         <div>
                           {(previousLogs[exercise.id]?.personal || (isDuoMode && previousLogs[exercise.id]?.partner)) && (
@@ -642,7 +683,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                 onClick={() => {
                                   setSavedExercises(prev => ({ ...prev, [exercise.id]: false }))
                                 }}
-                                className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
+                                className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
                               >
                                 <Pencil className="w-4 h-4" /> Editar Séries
                               </button>
@@ -650,7 +691,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               <button
                                 onClick={() => handleSaveExercise(exercise.id)}
                                 disabled={isSaving}
-                                className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
+                                className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
                               >
                                 {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Save className="w-4 h-4" /> Salvar Séries</>}
                               </button>
@@ -667,7 +708,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                 <button
                   onClick={handleFinishWorkout}
                   disabled={saving}
-                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl flex justify-center items-center gap-3 hover:brightness-110 disabled:opacity-70 shadow-neon transition-all"
+                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl flex justify-center items-center gap-3 hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
                 >
                   {saving ? <Loader2 className="w-6 h-6 animate-spin" /> : <><CheckCircle className="w-6 h-6" /> Finalizar Treino</>}
                 </button>

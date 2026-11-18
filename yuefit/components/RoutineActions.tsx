@@ -13,7 +13,6 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
   const [showModal, setShowModal] = useState(false)
   const [mounted, setMounted] = useState(false)
 
-  // Garante que o Portal só é renderizado no cliente para evitar erros do Next.js
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -38,7 +37,6 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
     }
   }
 
-  // O conteúdo do modal separado numa variável
   const modalContent = (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-border/50 p-6 rounded-3xl max-w-sm w-full shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-200">
@@ -58,14 +56,14 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
             <button 
               onClick={() => setShowModal(false)}
               disabled={isDeleting}
-              className="flex-1 py-3 px-4 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover transition-colors disabled:opacity-50"
+              className="flex-1 py-3 px-4 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover active:scale-[0.98] transition-all disabled:opacity-50"
             >
               Cancelar
             </button>
             <button 
               onClick={confirmDelete}
               disabled={isDeleting}
-              className="flex-1 py-3 px-4 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 transition-colors shadow-[0_0_15px_rgba(239,68,68,0.3)] disabled:opacity-50"
+              className="flex-1 py-3 px-4 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 active:scale-[0.98] transition-all shadow-[0_0_15px_rgba(239,68,68,0.3)] disabled:opacity-50"
             >
               {isDeleting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sim, excluir'}
             </button>
@@ -80,21 +78,20 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
       <div className="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity relative z-10">
         <Link 
           href={`/routines/${routineId}/edit`}
-          className="p-2 text-text-secondary hover:text-accent transition-colors bg-background rounded-lg border border-border/50 shadow-sm"
+          className="p-2 text-text-secondary hover:text-accent transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
           title="Editar Ficha"
         >
           <Edit2 className="w-4 h-4" />
         </Link>
         <button 
           onClick={() => setShowModal(true)}
-          className="p-2 text-text-secondary hover:text-red-500 transition-colors bg-background rounded-lg border border-border/50 shadow-sm"
+          className="p-2 text-text-secondary hover:text-red-500 transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
           title="Excluir Ficha"
         >
           <Trash2 className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Usamos o createPortal para teletransportar o modal para o <body> */}
       {showModal && mounted && createPortal(modalContent, document.body)}
     </>
   )
