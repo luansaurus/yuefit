@@ -1,11 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { connection } from 'next/server'
-import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame } from 'lucide-react'
 import Header from '@/components/Header'
 import WorkoutCalendar from '@/components/WorkoutCalendar'
+import LandingPage from '@/components/LandingPage'
 
 export const instant = false
 
@@ -19,7 +19,9 @@ export default async function Dashboard() {
   )
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) redirect('/login')
+  if (authError || !user) {
+    return <LandingPage />
+  }
 
   // 1. Busca dados do usuário E do Parceiro
   const { data: userData } = await supabase.from('users').select('name, partner_id').eq('id', user.id).single()
