@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import { Edit2, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
+import ShareRoutineButton from '@/components/ShareRoutineButton'
 
 export default function RoutineActions({ routineId }: { routineId: string }) {
   const router = useRouter()
@@ -76,21 +77,22 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
   return (
     <>
       <div className="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity relative z-10">
-        <Link 
-          href={`/routines/${routineId}/edit`}
-          className="p-2 text-text-secondary hover:text-accent transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
-          title="Editar Ficha"
-        >
-          <Edit2 className="w-4 h-4" />
-        </Link>
-        <button 
-          onClick={() => setShowModal(true)}
-          className="p-2 text-text-secondary hover:text-red-500 transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
-          title="Excluir Ficha"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
+  <ShareRoutineButton routineId={routineId} />
+  <Link 
+    href={`/routines/${routineId}/edit`}
+    className="p-2 text-text-secondary hover:text-accent transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
+    title="Editar Ficha"
+  >
+    <Edit2 className="w-4 h-4" />
+  </Link>
+  <button 
+    onClick={() => setShowModal(true)}
+    className="p-2 text-text-secondary hover:text-red-500 transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
+    title="Excluir Ficha"
+  >
+    <Trash2 className="w-4 h-4" />
+  </button>
+</div>
 
       {showModal && mounted && createPortal(modalContent, document.body)}
     </>
