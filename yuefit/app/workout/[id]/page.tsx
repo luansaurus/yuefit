@@ -44,6 +44,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [unlockedReps, setUnlockedReps] = useState<Record<string, Record<number, boolean>>>({})
+  const [unlockedSets, setUnlockedSets] = useState<Record<string, Record<number, boolean>>>({})
   
   const [logs, setLogs] = useState<Record<string, Record<number, any>>>({})
   const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) 
@@ -226,16 +227,32 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   const updateLog = (exerciseId: string, setIndex: number, field: string, value: string) => {
     if (savedExercises[exerciseId]) return
-    setLogs(prev => ({
-      ...prev,
-      [exerciseId]: {
-        ...(prev[exerciseId] || {}),
-        [setIndex]: {
-          ...(prev[exerciseId]?.[setIndex] || {}),
-          [field]: value
+    const exercise = workout?.exercises.find(e => e.id === exerciseId)
+    const totalSets = exercise?.target_sets || 1
+
+    setLogs(prev => {
+      const exerciseLogs = { ...(prev[exerciseId] || {}) }
+      exerciseLogs[setIndex] = {
+        ...(exerciseLogs[setIndex] || {}),
+        [field]: value
+      }
+
+      if (setIndex === 0) {
+        for (let i = 1; i < totalSets; i++) {
+          if (!unlockedSets[exerciseId]?.[i]) {
+            exerciseLogs[i] = {
+              ...(exerciseLogs[i] || {}),
+              [field]: value
+            }
+          }
         }
       }
-    }))
+
+      return {
+        ...prev,
+        [exerciseId]: exerciseLogs
+      }
+    })
   }
 
   const handleAutoSaveSet = async (
@@ -292,6 +309,20 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }
   }
 
+  const handleBlurSet = async (exerciseId: string, setIndex: number, isPartner: boolean = false) => {
+    if (setIndex === 0) {
+      const exercise = workout?.exercises.find(e => e.id === exerciseId)
+      const totalSets = exercise?.target_sets || 1
+      for (let i = 0; i < totalSets; i++) {
+        if (i === 0 || !unlockedSets[exerciseId]?.[i]) {
+          await handleAutoSaveSet(exerciseId, i, isPartner, false)
+        }
+      }
+    } else {
+      await handleAutoSaveSet(exerciseId, setIndex, isPartner, false)
+    }
+  }
+
   const toggleExercise = (exerciseId: string) => {
     setExpandedExercises(prev => ({
       ...prev,
@@ -299,14 +330,41 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }))
   }
 
-  const unlockReps = (exerciseId: string, setIndex: number) => {
+  const toggleUnlockReps = (exerciseId: string, setIndex: number) => {
+    const isCurrentlyUnlocked = !!unlockedReps[exerciseId]?.[setIndex]
     setUnlockedReps(prev => ({
       ...prev,
       [exerciseId]: {
         ...(prev[exerciseId] || {}),
-        [setIndex]: true
+        [setIndex]: !isCurrentlyUnlocked
       }
     }))
+  }
+
+  const toggleUnlockSet = (exerciseId: string, setIndex: number) => {
+    const isCurrentlyUnlocked = !!unlockedSets[exerciseId]?.[setIndex]
+
+    setUnlockedSets(prev => ({
+      ...prev,
+      [exerciseId]: {
+        ...(prev[exerciseId] || {}),
+        [setIndex]: !isCurrentlyUnlocked
+      }
+    }))
+
+    if (isCurrentlyUnlocked) {
+      setLogs(prev => {
+        const firstSet = prev[exerciseId]?.[0]
+        if (!firstSet) return prev
+        return {
+          ...prev,
+          [exerciseId]: {
+            ...(prev[exerciseId] || {}),
+            [setIndex]: { ...firstSet }
+          }
+        }
+      })
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -327,8 +385,8 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     const ex = workout?.exercises.find(e => e.id === exerciseId)
     if (ex) {
       for (let i = 0; i < ex.target_sets; i++) {
-        await handleAutoSaveSet(exerciseId, i, false)
-        if (isDuoMode) await handleAutoSaveSet(exerciseId, i, true)
+        await handleAutoSaveSet(exerciseId, i, false, false)
+        if (isDuoMode) await handleAutoSaveSet(exerciseId, i, true, false)
       }
     }
 
@@ -590,86 +648,100 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                             {isSaved && <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />}
                             
                             {Array.from({ length: exercise.target_sets }).map((_, setIndex) => {
-                              const repsUnlocked = unlockedReps[exercise.id]?.[setIndex]
+                              const isFirstSet = setIndex === 0
+                              const isSetUnlocked = isFirstSet || !!unlockedSets[exercise.id]?.[setIndex]
+                              const repsUnlocked = isFirstSet ? !!unlockedReps[exercise.id]?.[setIndex] : isSetUnlocked
+                              const isEditActive = isFirstSet ? repsUnlocked : isSetUnlocked
 
                               return (
                                 <div key={setIndex} className="flex flex-col gap-1.5 p-3 bg-surface/50 rounded-xl border border-border/30">
                                   
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-8 text-xs font-bold text-text-secondary/70 text-center">{setIndex + 1}º</div>
+                                  <div className="flex items-center gap-2 sm:gap-3">
+                                    <div className="w-8 text-xs font-bold text-text-secondary/70 text-center shrink-0">
+                                      {setIndex + 1}º
+                                    </div>
                                     
                                     <input
                                       type="number"
                                       placeholder="Kg"
-                                      disabled={isSaved}
+                                      disabled={isSaved || !isSetUnlocked}
                                       value={logs[exercise.id]?.[setIndex]?.weight || ''}
                                       onChange={(e) => updateLog(exercise.id, setIndex, 'weight', e.target.value)}
-                                      onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
+                                      onBlur={() => handleBlurSet(exercise.id, setIndex, false)}
                                       onKeyDown={handleKeyDown}
                                       className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                                     />
                                     <span className="text-text-secondary/30 text-xs">✕</span>
                                     
-                                    <div className="relative flex-1 w-0">
-                                      <input
-                                        type="number"
-                                        placeholder="Reps"
-                                        disabled={isSaved || !repsUnlocked}
-                                        value={logs[exercise.id]?.[setIndex]?.reps || ''}
-                                        onChange={(e) => updateLog(exercise.id, setIndex, 'reps', e.target.value)}
-                                        onBlur={() => handleAutoSaveSet(exercise.id, setIndex, false)}
-                                        onKeyDown={handleKeyDown}
-                                        className="workout-input w-full px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors pr-8"
-                                      />
-                                      {!isSaved && !repsUnlocked && (
-                                        <button 
-                                          type="button" 
-                                          onClick={() => unlockReps(exercise.id, setIndex)}
-                                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-text-secondary/40 hover:text-accent transition-colors"
-                                        >
-                                          <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                    </div>
+                                    <input
+                                      type="number"
+                                      placeholder="Reps"
+                                      disabled={isSaved || !repsUnlocked}
+                                      value={logs[exercise.id]?.[setIndex]?.reps || ''}
+                                      onChange={(e) => updateLog(exercise.id, setIndex, 'reps', e.target.value)}
+                                      onBlur={() => handleBlurSet(exercise.id, setIndex, false)}
+                                      onKeyDown={handleKeyDown}
+                                      className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
+                                    />
+
+                                    {/* Botão padronizado em TODAS as séries */}
+                                    {!isSaved && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          isFirstSet
+                                            ? toggleUnlockReps(exercise.id, setIndex)
+                                            : toggleUnlockSet(exercise.id, setIndex)
+                                        }
+                                        title={
+                                          isFirstSet
+                                            ? isEditActive
+                                              ? 'Fechar edição de repetições'
+                                              : 'Editar repetições'
+                                            : isEditActive
+                                              ? 'Cancelar edição desta série'
+                                              : `Editar ${setIndex + 1}ª série individualmente`
+                                        }
+                                        className={`p-2 rounded-lg transition-colors active:scale-95 shrink-0 ${
+                                          isEditActive
+                                            ? 'text-red-400 hover:text-red-500 hover:bg-red-500/10'
+                                            : 'text-text-secondary/50 hover:text-accent hover:bg-accent/10'
+                                        }`}
+                                      >
+                                        {isEditActive ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+                                      </button>
+                                    )}
                                   </div>
 
                                   {isDuoMode && (
-                                    <div className="flex items-center gap-3 mt-1.5 border-t border-border/30 pt-3">
-                                      <div className="w-8 flex justify-center"><Users className="w-4 h-4 text-accent/70" /></div>
+                                    <div className="flex items-center gap-2 sm:gap-3 mt-1.5 border-t border-border/30 pt-3">
+                                      <div className="w-8 flex justify-center shrink-0"><Users className="w-4 h-4 text-accent/70" /></div>
                                       
                                       <input
                                         type="number"
                                         placeholder="Kg (Dupla)"
-                                        disabled={isSaved}
+                                        disabled={isSaved || !isSetUnlocked}
                                         value={logs[exercise.id]?.[setIndex]?.partnerWeight || ''}
                                         onChange={(e) => updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)}
-                                        onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
+                                        onBlur={() => handleBlurSet(exercise.id, setIndex, true)}
                                         onKeyDown={handleKeyDown}
                                         className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
                                       />
                                       <span className="text-accent/30 text-xs">✕</span>
                                       
-                                      <div className="relative flex-1 w-0">
-                                        <input
-                                          type="number"
-                                          placeholder="Reps (Dupla)"
-                                          disabled={isSaved || !repsUnlocked}
-                                          value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
-                                          onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
-                                          onBlur={() => handleAutoSaveSet(exercise.id, setIndex, true)}
-                                          onKeyDown={handleKeyDown}
-                                          className="workout-input w-full px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors pr-8"
-                                        />
-                                        {!isSaved && !repsUnlocked && (
-                                          <button 
-                                            type="button" 
-                                            onClick={() => unlockReps(exercise.id, setIndex)}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-accent/40 hover:text-accent transition-colors"
-                                          >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
-                                      </div>
+                                      <input
+                                        type="number"
+                                        placeholder="Reps (Dupla)"
+                                        disabled={isSaved || !repsUnlocked}
+                                        value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
+                                        onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
+                                        onBlur={() => handleBlurSet(exercise.id, setIndex, true)}
+                                        onKeyDown={handleKeyDown}
+                                        className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
+                                      />
+
+                                      {/* Espaçador padronizado em todas as séries para alinhamento perfeito */}
+                                      {!isSaved && <div className="w-8 shrink-0" />}
                                     </div>
                                   )}
                                 </div>
