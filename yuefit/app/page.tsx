@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import Link from 'next/link'
-import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame } from 'lucide-react'
+import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame, Sparkles } from 'lucide-react'
 import Header from '@/components/Header'
 import WorkoutCalendar from '@/components/WorkoutCalendar'
 import LandingPage from '@/components/LandingPage'
@@ -42,7 +42,7 @@ export default async function Dashboard() {
   const { data: allRawSessions } = await supabase
     .from('workout_sessions')
     .select(`
-      id, user_id, started_at, completed_at,
+      id, user_id, custom_name, started_at, completed_at,
       workouts ( name ),
       workout_logs ( id, is_partner )
     `)
@@ -50,10 +50,13 @@ export default async function Dashboard() {
     .not('completed_at', 'is', null)
     .order('completed_at', { ascending: false })
 
-  // 3. Filtra: mantém sessões que VOCÊ iniciou, ou que o PARCEIRO iniciou mas você tem logs marcados (is_partner = true)
-  const validSessions = allRawSessions?.filter(s => 
+  // 3. Filtra e injeta o custom_name no fallback de workouts para o WorkoutCalendar exibir certinho
+  const validSessions = (allRawSessions?.filter(s => 
     s.user_id === user.id || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
-  ) || []
+  ) || []).map((s: any) => ({
+    ...s,
+    workouts: s.workouts || (s.custom_name ? { name: s.custom_name } : null),
+  }))
 
   const sessionsCount = validSessions.length
   const recentSessions = validSessions.slice(0, 50)
@@ -62,6 +65,7 @@ export default async function Dashboard() {
     .from('workout_sessions')
     .select('workout_id')
     .eq('user_id', user.id)
+    .not('workout_id', 'is', null)
     .is('completed_at', null)
     .maybeSingle()
 
@@ -111,6 +115,13 @@ export default async function Dashboard() {
                       <Play className="w-6 h-6 fill-current" />
                       {buttonText}
                     </Link>
+
+                    <Link
+                      href="/workout/free"
+                      className="w-full mt-3 py-3 bg-surface/60 border border-border/60 text-text-secondary hover:text-accent hover:border-accent/40 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98]"
+                    >
+                      <Sparkles className="w-4 h-4 text-accent" /> Registrar Treino Livre
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -150,14 +161,23 @@ export default async function Dashboard() {
                 <Activity className="w-10 h-10 text-text-secondary" />
               </div>
               <h2 className="text-2xl font-heading font-bold text-text-primary mb-2">Sem ficha ativa</h2>
-              <p className="text-text-secondary mb-8 max-w-sm mx-auto">Monte seu primeiro pacote de treinos para começar a acompanhar seus resultados reais.</p>
-              <Link 
-                href="/routines/new"
-                className="inline-flex items-center justify-center gap-2 bg-accent text-[#09090b] px-8 py-4 rounded-2xl font-bold hover:brightness-110 transition-all shadow-neon"
-              >
-                <Plus className="w-5 h-5" />
-                Criar Ficha de Treino
-              </Link>
+              <p className="text-text-secondary mb-8 max-w-sm mx-auto">Monte seu primeiro pacote de treinos ou registre um treino livre agora mesmo.</p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <Link 
+                  href="/routines/new"
+                  className="inline-flex items-center justify-center gap-2 bg-accent text-[#09090b] px-8 py-4 rounded-2xl font-bold hover:brightness-110 transition-all shadow-neon"
+                >
+                  <Plus className="w-5 h-5" />
+                  Criar Ficha de Treino
+                </Link>
+                <Link
+                  href="/workout/free"
+                  className="inline-flex items-center justify-center gap-2 bg-surface border border-border text-text-primary px-8 py-4 rounded-2xl font-bold hover:border-accent/50 transition-all"
+                >
+                  <Sparkles className="w-4 h-4 text-accent" />
+                  Treino Livre
+                </Link>
+              </div>
             </div>
           )}
         </main>

@@ -58,7 +58,7 @@ export default function ShareSessionButton({
     const { data, error } = await supabase
       .from('workout_sessions')
       .select(`
-        id, user_id, started_at, completed_at,
+        id, user_id, custom_name, started_at, completed_at,
         workouts ( name ),
         workout_logs ( is_partner, exercise_id )
       `)
@@ -82,7 +82,7 @@ export default function ShareSessionButton({
       const uniqueExercises = new Set(myLogs.map((l: any) => l.exercise_id))
 
       setSummary({
-        workoutName: workoutObj?.name || 'Treino Livre',
+        workoutName: data.custom_name || workoutObj?.name || 'Treino Livre',
         dateLabel: new Date(data.started_at).toLocaleDateString('pt-BR', {
           weekday: 'short',
           day: '2-digit',

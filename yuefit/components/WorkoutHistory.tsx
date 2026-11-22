@@ -36,7 +36,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
   let query = supabase
     .from('workout_sessions')
     .select(`
-      id, user_id, started_at, completed_at,
+      id, user_id, custom_name, started_at, completed_at,
       workouts ( 
         name,
         workout_exercises ( exercise_id, notes )
@@ -81,10 +81,11 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
 
   return (
     <div className="space-y-2">
-      {sessions.map((session, sessionIndex) => {
+      {sessions.map((session: any, sessionIndex: number) => {
         const isLatest = sessionIndex === 0
         const workoutData: any = Array.isArray(session.workouts) ? session.workouts[0] : session.workouts
         const workoutExercises = workoutData?.workout_exercises || []
+        const sessionTitle = session.custom_name || workoutData?.name || 'Treino Livre'
 
         const exercisesMap = new Map()
         
@@ -124,7 +125,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
                   {new Date(session.started_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
                 </span>
                 <h2 className="text-sm sm:text-base font-bold text-text-primary truncate">
-                  {workoutData?.name || 'Treino Livre'}
+                  {sessionTitle}
                 </h2>
                 {isLatest && !limit && (
                   <span className="hidden sm:inline-block bg-accent/10 text-accent text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border border-accent/20 shrink-0">
@@ -152,70 +153,76 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
             </summary>
             
             <div className="p-3 sm:p-4 bg-background/50 border-t border-border/30 space-y-3 rounded-b-xl">
-              {Array.from(exercisesMap.entries()).map(([exerciseName, data], exIndex) => {
-                const setsArray = Object.values(data.sets).sort((a: any, b: any) => a.set_number - b.set_number)
+              {exercisesMap.size === 0 ? (
+                <p className="text-xs text-text-secondary text-center py-3">
+                  Atividade livre registrada sem séries específicas.
+                </p>
+              ) : (
+                Array.from(exercisesMap.entries()).map(([exerciseName, data], exIndex) => {
+                  const setsArray = Object.values(data.sets).sort((a: any, b: any) => a.set_number - b.set_number)
 
-                return (
-                  <div key={exIndex} className="bg-surface/80 rounded-lg border border-border/50 overflow-hidden shadow-sm">
-                    <div className="p-3 flex justify-between items-center bg-background/30 border-b border-border/30">
-                      <h4 className="text-sm font-bold text-text-primary flex items-center gap-2">
-                        <Dumbbell className="w-3.5 h-3.5 text-accent/70" /> {exerciseName}
-                      </h4>
-                    </div>
-                    
-                    {data.notes && (
-                      <div className="px-3 py-2 bg-surface-hover/30 border-b border-border/30 text-xs text-text-secondary flex items-start gap-2">
-                        <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" /> 
-                        <span className="italic leading-relaxed">{data.notes}</span>
+                  return (
+                    <div key={exIndex} className="bg-surface/80 rounded-lg border border-border/50 overflow-hidden shadow-sm">
+                      <div className="p-3 flex justify-between items-center bg-background/30 border-b border-border/30">
+                        <h4 className="text-sm font-bold text-text-primary flex items-center gap-2">
+                          <Dumbbell className="w-3.5 h-3.5 text-accent/70" /> {exerciseName}
+                        </h4>
                       </div>
-                    )}
+                      
+                      {data.notes && (
+                        <div className="px-3 py-2 bg-surface-hover/30 border-b border-border/30 text-xs text-text-secondary flex items-start gap-2">
+                          <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" /> 
+                          <span className="italic leading-relaxed">{data.notes}</span>
+                        </div>
+                      )}
 
-                    <div className="p-2 sm:p-3 space-y-1.5">
-                      {setsArray.map((set: any, i: number) => {
-                        const prevPersonal = set.personal ? getPreviousLog(sessionIndex, data.exerciseId, set.set_number, false) : null
-                        const prevPartner = set.partner ? getPreviousLog(sessionIndex, data.exerciseId, set.set_number, true) : null
-                        
-                        const progPersonal = getProgression(set.personal, prevPersonal)
-                        const progPartner = getProgression(set.partner, prevPartner)
+                      <div className="p-2 sm:p-3 space-y-1.5">
+                        {setsArray.map((set: any, i: number) => {
+                          const prevPersonal = set.personal ? getPreviousLog(sessionIndex, data.exerciseId, set.set_number, false) : null
+                          const prevPartner = set.partner ? getPreviousLog(sessionIndex, data.exerciseId, set.set_number, true) : null
+                          
+                          const progPersonal = getProgression(set.personal, prevPersonal)
+                          const progPartner = getProgression(set.partner, prevPartner)
 
-                        return (
-                          <div key={i} className="flex flex-col sm:flex-row justify-between items-stretch text-sm bg-background p-2 rounded-md border border-border/50 gap-2 sm:gap-0">
-                            <div className="flex items-center justify-center sm:justify-start w-full sm:w-16 shrink-0 border-b sm:border-b-0 sm:border-r border-border/50 pb-1 sm:pb-0 mb-1 sm:mb-0">
-                              <span className="font-mono text-[10px] uppercase font-bold text-text-secondary">{set.set_number}º Set</span>
-                            </div>
+                          return (
+                            <div key={i} className="flex flex-col sm:flex-row justify-between items-stretch text-sm bg-background p-2 rounded-md border border-border/50 gap-2 sm:gap-0">
+                              <div className="flex items-center justify-center sm:justify-start w-full sm:w-16 shrink-0 border-b sm:border-b-0 sm:border-r border-border/50 pb-1 sm:pb-0 mb-1 sm:mb-0">
+                                <span className="font-mono text-[10px] uppercase font-bold text-text-secondary">{set.set_number}º Set</span>
+                              </div>
 
-                            <div className="flex-1 flex justify-around items-center divide-x divide-border/50">
-                              {set.personal && (
-                                <div className="flex-1 flex flex-col items-center px-2">
-                                  <span className="text-[9px] uppercase font-bold text-text-secondary mb-0.5 tracking-widest">Você</span>
-                                  <span className="flex items-center gap-1">
-                                    <ProgressionIcon status={progPersonal} />
-                                    <span className="font-bold text-text-primary text-sm">
-                                      {set.personal.weight}kg <span className="text-[10px] text-text-secondary mx-0.5">✕</span> {set.personal.reps}
+                              <div className="flex-1 flex justify-around items-center divide-x divide-border/50">
+                                {set.personal && (
+                                  <div className="flex-1 flex flex-col items-center px-2">
+                                    <span className="text-[9px] uppercase font-bold text-text-secondary mb-0.5 tracking-widest">Você</span>
+                                    <span className="flex items-center gap-1">
+                                      <ProgressionIcon status={progPersonal} />
+                                      <span className="font-bold text-text-primary text-sm">
+                                        {set.personal.weight}kg <span className="text-[10px] text-text-secondary mx-0.5">✕</span> {set.personal.reps}
+                                      </span>
                                     </span>
-                                  </span>
-                                </div>
-                              )}
+                                  </div>
+                                )}
 
-                              {set.partner && (
-                                <div className="flex-1 flex flex-col items-center px-2">
-                                  <span className="text-[9px] uppercase font-bold text-accent/70 mb-0.5 tracking-widest">Dupla</span>
-                                  <span className="flex items-center gap-1">
-                                    <ProgressionIcon status={progPartner} />
-                                    <span className="font-bold text-accent text-sm">
-                                      {set.partner.weight}kg <span className="text-[10px] text-accent/50 mx-0.5">✕</span> {set.partner.reps}
+                                {set.partner && (
+                                  <div className="flex-1 flex flex-col items-center px-2">
+                                    <span className="text-[9px] uppercase font-bold text-accent/70 mb-0.5 tracking-widest">Dupla</span>
+                                    <span className="flex items-center gap-1">
+                                      <ProgressionIcon status={progPartner} />
+                                      <span className="font-bold text-accent text-sm">
+                                        {set.partner.weight}kg <span className="text-[10px] text-accent/50 mx-0.5">✕</span> {set.partner.reps}
+                                      </span>
                                     </span>
-                                  </span>
-                                </div>
-                              )}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        )
-                      })}
+                          )
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
           </details>
         )

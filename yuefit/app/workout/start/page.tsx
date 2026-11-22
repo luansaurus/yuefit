@@ -3,13 +3,12 @@ import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Play, Calendar, Dumbbell, Users, Activity, AlignLeft } from 'lucide-react'
+import { ArrowLeft, Play, Calendar, Dumbbell, Users, Activity, AlignLeft, Sparkles } from 'lucide-react'
 
 export const instant = false
 
 const DAYS_MAP = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
-// Novo componente para padronizar os cards e sempre mostrar o preview
 const WorkoutCard = ({ workout, isToday }: { workout: any, isToday: boolean }) => (
   <Link 
     href={`/workout/${workout.id}`}
@@ -115,10 +114,15 @@ export default async function WorkoutSelectorPage() {
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
         <Activity className="w-16 h-16 text-text-secondary mb-4 opacity-50" />
         <h1 className="text-2xl font-bold text-text-primary mb-2">Nenhuma Ficha Ativa</h1>
-        <p className="text-text-secondary mb-8">Você precisa de uma rotina para começar a treinar.</p>
-        <Link href="/routines/new" className="bg-accent text-[#09090b] px-8 py-4 rounded-2xl font-bold shadow-neon">
-          Criar Minha Primeira Ficha
-        </Link>
+        <p className="text-text-secondary mb-8">Você pode montar uma rotina ou registrar um treino livre avulso.</p>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <Link href="/routines/new" className="bg-accent text-[#09090b] px-8 py-4 rounded-2xl font-bold shadow-neon">
+            Criar Minha Primeira Ficha
+          </Link>
+          <Link href="/workout/free" className="bg-surface border border-border text-text-primary px-8 py-4 rounded-2xl font-bold hover:border-accent/50 transition-colors flex items-center justify-center gap-2">
+            <Sparkles className="w-4 h-4 text-accent" /> Treino Livre
+          </Link>
+        </div>
       </div>
     )
   }
@@ -167,6 +171,29 @@ export default async function WorkoutSelectorPage() {
                 <p className="text-sm text-text-secondary">Dia de descanso ou escolha outro treino abaixo.</p>
               </div>
             )}
+          </section>
+
+          {/* TREINO LIVRE */}
+          <section className="animate-fade-in-up delay-150">
+            <Link
+              href="/workout/free"
+              className="group block glass p-6 rounded-[2rem] border border-dashed border-accent/40 hover:border-accent hover:bg-accent/5 transition-all duration-300"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-accent mb-1">
+                    <Sparkles className="w-3.5 h-3.5" /> Fora da ficha
+                  </span>
+                  <h4 className="text-xl font-heading font-bold text-text-primary">Registrar Treino Livre</h4>
+                  <p className="text-xs text-text-secondary mt-1">
+                    Caminhada, corrida, abdominais em casa ou qualquer atividade avulsa.
+                  </p>
+                </div>
+                <div className="w-12 h-12 rounded-2xl bg-accent/10 border border-accent/20 text-accent flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                </div>
+              </div>
+            </Link>
           </section>
 
           {otherWorkouts.length > 0 && (
