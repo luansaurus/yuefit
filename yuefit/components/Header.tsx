@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Home, User, LogOut, Library } from 'lucide-react'
 import { createBrowserClient } from '@supabase/ssr'
 import Logo from './Logo'
+import HelpButton from './HelpButton'
 
 export default function Header() {
   const pathname = usePathname()
@@ -69,7 +70,9 @@ export default function Header() {
             <span className="hidden sm:inline text-sm font-bold">Perfil</span>
           </Link>
 
-          <div className="w-px h-6 bg-border/50 mx-1"></div> {/* Separador Visual */}
+          <div className="w-px h-6 bg-border/50 mx-1"></div>
+
+          <HelpButton />
 
           <button 
             onClick={handleLogout}

@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
-import { Activity, Dumbbell, TrendingUp, TrendingDown, Minus, ChevronDown, AlignLeft, Pencil } from 'lucide-react'
+import { Activity, Dumbbell, TrendingUp, TrendingDown, Minus, ChevronDown, AlignLeft, Pencil, HeartPulse } from 'lucide-react'
 import DeleteSessionButton from '@/components/DeleteSessionButton'
 import ShareSessionButton from '@/components/ShareSessionButton'
 
@@ -36,7 +36,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
   let query = supabase
     .from('workout_sessions')
     .select(`
-      id, user_id, custom_name, started_at, completed_at,
+      id, user_id, custom_name, cardio_type, cardio_minutes, started_at, completed_at,
       workouts ( 
         name,
         workout_exercises ( exercise_id, notes )
@@ -153,6 +153,18 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
             </summary>
             
             <div className="p-3 sm:p-4 bg-background/50 border-t border-border/30 space-y-3 rounded-b-xl">
+              {session.cardio_type && session.cardio_minutes && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-accent/10 border border-accent/20 text-accent">
+                  <span className="text-xs font-bold flex items-center gap-2">
+                    <HeartPulse className="w-4 h-4 shrink-0" />
+                    Cardio: {session.cardio_type}
+                  </span>
+                  <span className="text-xs font-mono font-bold">
+                    {session.cardio_minutes} min
+                  </span>
+                </div>
+              )}
+
               {exercisesMap.size === 0 ? (
                 <p className="text-xs text-text-secondary text-center py-3">
                   Atividade livre registrada sem séries específicas.

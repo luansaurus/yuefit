@@ -4,7 +4,7 @@ import { useState, useEffect, use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
-import { ArrowLeft, X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp } from 'lucide-react'
+import { ArrowLeft, X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp, HeartPulse } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 
 type Exercise = {
@@ -23,6 +23,8 @@ type Workout = {
   is_duo: boolean
   exercises: Exercise[]
 }
+
+const CARDIO_OPTIONS = ['Esteira', 'Bike', 'Escada', 'Elíptico', 'Caminhada', 'Corrida']
 
 export default function WorkoutExecutionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: workoutId } = use(params)
@@ -51,6 +53,10 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   
   const [previousLogs, setPreviousLogs] = useState<Record<string, any>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
+
+  const [hasCardio, setHasCardio] = useState(false)
+  const [cardioType, setCardioType] = useState('')
+  const [cardioMinutes, setCardioMinutes] = useState('')
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -410,9 +416,19 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     }
 
     setSavingStatus('Finalizando sessão de treino...')
+    const updatePayload: Record<string, any> = {
+      completed_at: new Date().toISOString(),
+    }
+
+    const parsedMinutes = parseInt(cardioMinutes, 10)
+    if (hasCardio && cardioType.trim() && parsedMinutes > 0) {
+      updatePayload.cardio_type = cardioType.trim()
+      updatePayload.cardio_minutes = parsedMinutes
+    }
+
     await supabase
       .from('workout_sessions')
-      .update({ completed_at: new Date().toISOString() })
+      .update(updatePayload)
       .eq('id', sessionId)
 
     setSavingStatus('Treino salvo! Voltando ao início...')
@@ -684,7 +700,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                       className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                                     />
 
-                                    {/* Botão padronizado em TODAS as séries */}
                                     {!isSaved && (
                                       <button
                                         type="button"
@@ -740,7 +755,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                         className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
                                       />
 
-                                      {/* Espaçador padronizado em todas as séries para alinhamento perfeito */}
                                       {!isSaved && <div className="w-8 shrink-0" />}
                                     </div>
                                   )}
@@ -775,6 +789,83 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                   </div>
                 )
               })}
+
+              {/* BLOCO DE CARDIO OPCIONAL */}
+              <div className="glass rounded-[1.5rem] border border-border overflow-hidden transition-all">
+                <div
+                  onClick={() => setHasCardio(!hasCardio)}
+                  className="p-4 sm:p-5 flex items-center justify-between cursor-pointer select-none hover:bg-surface-hover/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl border transition-colors ${hasCardio ? 'bg-accent/15 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}>
+                      <HeartPulse className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-heading font-bold text-base text-text-primary">
+                        Adicionar Cardio?
+                      </h3>
+                      <p className="text-xs text-text-secondary">
+                        Opcional • Registre o cardio feito hoje
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setHasCardio(!hasCardio)
+                    }}
+                    className={`w-12 h-6 rounded-full p-0.5 transition-colors duration-300 shrink-0 ${hasCardio ? 'bg-accent' : 'bg-surface border border-border'}`}
+                  >
+                    <div className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-sm ${hasCardio ? 'translate-x-6' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+
+                {hasCardio && (
+                  <div className="p-4 sm:p-5 pt-0 space-y-4 border-t border-border/30 bg-background/30">
+                    <div className="flex flex-wrap gap-2 pt-4">
+                      {CARDIO_OPTIONS.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setCardioType(option)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
+                            cardioType === option
+                              ? 'bg-accent text-[#09090b] border-accent'
+                              : 'bg-surface border-border/60 text-text-secondary hover:text-text-primary hover:border-accent/40'
+                          }`}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="text"
+                        value={cardioType}
+                        onChange={(e) => setCardioType(e.target.value)}
+                        placeholder="Qual cardio? (Ex: Esteira)"
+                        className="flex-1 px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-bold text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
+                      />
+                      <div className="relative w-28 shrink-0">
+                        <input
+                          type="number"
+                          min="1"
+                          value={cardioMinutes}
+                          onChange={(e) => setCardioMinutes(e.target.value)}
+                          placeholder="0"
+                          className="w-full px-3 py-2.5 pr-10 bg-background border border-border rounded-xl text-center text-sm font-bold text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-text-secondary">
+                          min
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <div className="pt-4 pb-8">
                 <button
