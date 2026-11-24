@@ -33,10 +33,10 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
   const partnerId = userData?.partner_id
   const orQuery = partnerId ? `user_id.eq.${userId},user_id.eq.${partnerId}` : `user_id.eq.${userId}`
 
-  let query = supabase
+  const { data: rawSessions } = await supabase
     .from('workout_sessions')
     .select(`
-      id, user_id, custom_name, cardio_type, cardio_minutes, started_at, completed_at,
+      id, user_id, custom_name, cardio_type, cardio_minutes, photo_path, started_at, completed_at,
       workouts ( 
         name,
         workout_exercises ( exercise_id, notes )
@@ -50,11 +50,29 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
     .not('completed_at', 'is', null)
     .order('completed_at', { ascending: false })
 
-  const { data: rawSessions } = await query
-
   const sessions = rawSessions?.filter(s => 
     s.user_id === userId || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
   ).slice(0, limit || undefined) || []
+
+  // Gera URLs assinadas em lote para as sessões que possuem foto privada
+  const signedUrlsMap: Record<string, string> = {}
+  const photoPaths = sessions
+    .map((s: any) => s.photo_path)
+    .filter((p: any): p is string => Boolean(p))
+
+  if (photoPaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from('workout-photos')
+      .createSignedUrls(photoPaths, 3600)
+
+    if (signedList) {
+      signedList.forEach((item) => {
+        if (item.path && item.signedUrl) {
+          signedUrlsMap[item.path] = item.signedUrl
+        }
+      })
+    }
+  }
 
   const getPreviousLog = (currentIndex: number, exerciseId: string, setNumber: number, searchingForPartnerLog: boolean) => {
     for (let i = currentIndex + 1; i < sessions.length; i++) {
@@ -86,6 +104,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
         const workoutData: any = Array.isArray(session.workouts) ? session.workouts[0] : session.workouts
         const workoutExercises = workoutData?.workout_exercises || []
         const sessionTitle = session.custom_name || workoutData?.name || 'Treino Livre'
+        const signedPhotoUrl = session.photo_path ? signedUrlsMap[session.photo_path] : null
 
         const exercisesMap = new Map()
         
@@ -162,6 +181,16 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
                   <span className="text-xs font-mono font-bold">
                     {session.cardio_minutes} min
                   </span>
+                </div>
+              )}
+
+              {signedPhotoUrl && (
+                <div className="rounded-xl overflow-hidden border border-border/50 bg-black/40 max-w-xs mx-auto">
+                  <img
+                    src={signedPhotoUrl}
+                    alt={`Registro do treino ${sessionTitle}`}
+                    className="w-full h-56 object-cover"
+                  />
                 </div>
               )}
 

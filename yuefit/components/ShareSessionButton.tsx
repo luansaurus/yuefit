@@ -21,6 +21,8 @@ import {
   HeartPulse,
   RefreshCw,
   SwitchCamera,
+  Trash2,
+  Check,
 } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 
@@ -37,6 +39,38 @@ type SessionSummary = {
   cardioMinutes: number | null
 }
 
+// Redimensiona e comprime a imagem para ~150KB antes de subir ao Supabase
+async function compressImageToBlob(sourceDataUrl: string, maxDim = 1080): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width)
+          width = maxDim
+        } else {
+          width = Math.round((width * maxDim) / height)
+          height = maxDim
+        }
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return reject(new Error('Canvas indisponível'))
+      ctx.drawImage(img, 0, 0, width, height)
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Erro ao comprimir'))),
+        'image/jpeg',
+        0.82
+      )
+    }
+    img.onerror = reject
+    img.src = sourceDataUrl
+  })
+}
+
 export default function ShareSessionButton({
   sessionId,
   userId,
@@ -48,6 +82,8 @@ export default function ShareSessionButton({
   const [mounted, setMounted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [photoSavedFeedback, setPhotoSavedFeedback] = useState(false)
   const [mode, setMode] = useState<ShareMode>('card')
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
   const [siteUrl, setSiteUrl] = useState('yuefit.vercel.app')
@@ -144,7 +180,7 @@ export default function ShareSessionButton({
     const { data, error } = await supabase
       .from('workout_sessions')
       .select(`
-        id, user_id, custom_name, cardio_type, cardio_minutes, started_at, completed_at,
+        id, user_id, custom_name, cardio_type, cardio_minutes, photo_path, started_at, completed_at,
         workouts ( name ),
         workout_logs ( is_partner, exercise_id )
       `)
@@ -167,6 +203,17 @@ export default function ShareSessionButton({
 
       const uniqueExercises = new Set(myLogs.map((l: any) => l.exercise_id))
 
+      // Gera URL assinada privada (válida por 1 hora) se a sessão já tiver foto
+      if (data.photo_path) {
+        const { data: signedData } = await supabase.storage
+          .from('workout-photos')
+          .createSignedUrl(data.photo_path, 3600)
+
+        if (signedData?.signedUrl) {
+          setPhotoDataUrl(signedData.signedUrl)
+        }
+      }
+
       setSummary({
         workoutName: data.custom_name || workoutObj?.name || 'Treino Livre',
         dateLabel: new Date(data.started_at).toLocaleDateString('pt-BR', {
@@ -185,6 +232,58 @@ export default function ShareSessionButton({
     setLoading(false)
   }
 
+  // Salva a foto no bucket privado e grava apenas o caminho na tabela
+  const uploadAndSavePhoto = async (rawDataUrl: string) => {
+    setPhotoDataUrl(rawDataUrl)
+    setUploadingPhoto(true)
+    setPhotoSavedFeedback(false)
+
+    try {
+      const blob = await compressImageToBlob(rawDataUrl)
+      const filePath = `${sessionId}/photo.jpg`
+
+      const { error: uploadError } = await supabase.storage
+        .from('workout-photos')
+        .upload(filePath, blob, {
+          contentType: 'image/jpeg',
+          upsert: true,
+        })
+
+      if (uploadError) throw uploadError
+
+      const { error: dbError } = await supabase
+        .from('workout_sessions')
+        .update({ photo_path: filePath })
+        .eq('id', sessionId)
+
+      if (dbError) throw dbError
+
+      setPhotoSavedFeedback(true)
+      setTimeout(() => setPhotoSavedFeedback(false), 3000)
+    } catch {
+      alert('A foto apareceu no preview, mas não foi possível salvar no registro.')
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
+  const handleDeletePhoto = async () => {
+    setUploadingPhoto(true)
+    try {
+      await supabase.storage.from('workout-photos').remove([`${sessionId}/photo.jpg`])
+      await supabase
+        .from('workout_sessions')
+        .update({ photo_path: null })
+        .eq('id', sessionId)
+
+      setPhotoDataUrl(null)
+    } catch {
+      alert('Erro ao remover a foto.')
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
+
   const handleCapturePhoto = () => {
     const video = videoRef.current
     if (!video || !video.videoWidth) return
@@ -196,16 +295,15 @@ export default function ShareSessionButton({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    // Espelha a captura se for câmera frontal para bater com o preview
     if (facingMode === 'user') {
       ctx.translate(canvas.width, 0)
       ctx.scale(-1, 1)
     }
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const captured = canvas.toDataURL('image/jpeg', 0.92)
-    setPhotoDataUrl(captured)
+    const captured = canvas.toDataURL('image/jpeg', 0.9)
     setCameraActive(false)
+    uploadAndSavePhoto(captured)
   }
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -216,8 +314,8 @@ export default function ShareSessionButton({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setCameraActive(false)
-        setPhotoDataUrl(reader.result)
         setMode('photo')
+        uploadAndSavePhoto(reader.result)
       }
     }
     reader.readAsDataURL(file)
@@ -384,7 +482,6 @@ export default function ShareSessionButton({
                     />
                     <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/75 pointer-events-none" />
 
-                    {/* Botão virar câmera */}
                     <button
                       type="button"
                       onClick={() => setFacingMode(facingMode === 'user' ? 'environment' : 'user')}
@@ -394,14 +491,12 @@ export default function ShareSessionButton({
                       <SwitchCamera className="w-4 h-4" />
                     </button>
 
-                    {/* Preview leve da marca no topo */}
                     <div className="absolute top-4 left-4 pointer-events-none">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
                         <Flame className="w-3.5 h-3.5 fill-current" /> Treino Pago
                       </span>
                     </div>
 
-                    {/* Botão disparador da foto */}
                     <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-6">
                       <button
                         type="button"
@@ -428,10 +523,10 @@ export default function ShareSessionButton({
                   </div>
                   <div>
                     <p className="font-heading font-bold text-base text-text-primary">
-                      Adicione uma foto do treino
+                      Registro fotográfico privado
                     </p>
                     <p className="text-xs text-text-secondary mt-1">
-                      Abra a câmera para tirar uma foto na hora ou escolha da galeria.
+                      Visível apenas para você{summary.isDuo ? ' e sua dupla' : ''}. Baixe com a moldura se quiser postar nos Stories.
                     </p>
                     {cameraError && (
                       <p className="text-xs font-bold text-red-400 mt-2">{cameraError}</p>
@@ -473,6 +568,7 @@ export default function ShareSessionButton({
                         <img
                           src={photoDataUrl}
                           alt="Foto do treino"
+                          crossOrigin="anonymous"
                           className="absolute inset-0 w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/15 to-black/90 pointer-events-none" />
@@ -571,23 +667,50 @@ export default function ShareSessionButton({
                     </div>
                   </div>
 
-                  {/* Trocar foto */}
+                  {/* Status de salvamento + Controles da foto */}
                   {isPhoto && photoDataUrl && (
-                    <div className="flex items-center gap-2 w-full">
-                      <button
-                        type="button"
-                        onClick={() => setCameraActive(true)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> Tirar Outra
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => galleryInputRef.current?.click()}
-                        className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <ImageIcon className="w-3.5 h-3.5" /> Galeria
-                      </button>
+                    <div className="w-full space-y-2">
+                      {(uploadingPhoto || photoSavedFeedback) && (
+                        <p className="text-[11px] font-bold text-center flex items-center justify-center gap-1.5 text-accent">
+                          {uploadingPhoto ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Salvando foto no registro...
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-3.5 h-3.5" /> Foto salva no registro privado!
+                            </>
+                          )}
+                        </p>
+                      )}
+
+                      <div className="flex items-center gap-2 w-full">
+                        <button
+                          type="button"
+                          onClick={() => setCameraActive(true)}
+                          disabled={uploadingPhoto}
+                          className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Nova Foto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => galleryInputRef.current?.click()}
+                          disabled={uploadingPhoto}
+                          className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" /> Galeria
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeletePhoto}
+                          disabled={uploadingPhoto}
+                          title="Remover foto salva"
+                          className="p-2 rounded-xl bg-surface border border-border/60 text-text-secondary hover:text-red-500 hover:border-red-500/40 transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>
@@ -603,7 +726,7 @@ export default function ShareSessionButton({
           <button
             type="button"
             onClick={handleDownload}
-            disabled={loading || exporting || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
+            disabled={loading || exporting || uploadingPhoto || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
             className="flex-1 py-3 px-4 bg-background border border-border rounded-xl font-bold text-sm text-text-primary hover:bg-surface-hover active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
@@ -613,7 +736,7 @@ export default function ShareSessionButton({
           <button
             type="button"
             onClick={handleNativeShare}
-            disabled={loading || exporting || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
+            disabled={loading || exporting || uploadingPhoto || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
             className="flex-1 py-3 px-4 bg-accent text-[#09090b] rounded-xl font-black text-sm hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-neon disabled:opacity-50"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
@@ -630,7 +753,7 @@ export default function ShareSessionButton({
         type="button"
         onClick={handleOpen}
         className="flex items-center justify-center p-1.5 sm:p-2 text-text-secondary/50 hover:text-accent hover:bg-accent/10 rounded-lg transition-all active:scale-95"
-        title="Compartilhar Card do Treino"
+        title="Compartilhar / Registro do Dia"
       >
         <Share2 className="w-4 h-4" />
       </button>
