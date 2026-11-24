@@ -75,6 +75,21 @@ async function compressImageToBlob(sourceDataUrl: string, maxDim = 1080): Promis
   })
 }
 
+// Converte a URL assinada do Supabase em base64 para evitar bloqueio de CORS no html-to-image mobile
+async function urlToDataUrl(url: string): Promise<string> {
+  const res = await fetch(url)
+  const blob = await res.blob()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('Falha ao converter imagem'))
+    reader.onerror = reject
+    reader.readAsDataURL(blob)
+  })
+}
+
 export default function ShareSessionButton({
   sessionId,
   userId,
@@ -227,7 +242,12 @@ export default function ShareSessionButton({
           .createSignedUrl(data.photo_path, 3600)
 
         if (signedData?.signedUrl) {
-          setPhotoDataUrl(signedData.signedUrl)
+          try {
+            const base64 = await urlToDataUrl(signedData.signedUrl)
+            setPhotoDataUrl(base64)
+          } catch {
+            setPhotoDataUrl(signedData.signedUrl)
+          }
           setMode('photo')
         }
       }
@@ -367,11 +387,14 @@ export default function ShareSessionButton({
 
   const generatePng = async () => {
     if (!cardRef.current) return null
-    return await toPng(cardRef.current, {
-      cacheBust: true,
-      pixelRatio: 3,
+    const options = {
+      cacheBust: false,
+      pixelRatio: 2,
       backgroundColor: mode === 'sticker' ? undefined : '#09090b',
-    })
+    }
+    // Primeira passada garante que o Safari/iOS carregue a imagem embutida no SVG
+    await toPng(cardRef.current, options)
+    return await toPng(cardRef.current, options)
   }
 
   const handleDownload = async () => {
@@ -381,12 +404,21 @@ export default function ShareSessionButton({
       const dataUrl = await generatePng()
       if (!dataUrl) return
 
-      const link = document.createElement('a')
+      const res = await fetch(dataUrl)
+      const blob = await res.blob()
+      const blobUrl = URL.createObjectURL(blob)
+
       const safeName = summary.workoutName.toLowerCase().replace(/[^a-z0-9]+/gi, '-')
       const suffix = mode === 'card' ? '' : `-${mode}`
+
+      const link = document.createElement('a')
+      link.href = blobUrl
       link.download = `yuefit-${safeName}${suffix}.png`
-      link.href = dataUrl
+      document.body.appendChild(link)
       link.click()
+      document.body.removeChild(link)
+
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
     } catch {
       alert('Não foi possível gerar a imagem.')
     } finally {
@@ -608,7 +640,6 @@ export default function ShareSessionButton({
                         <img
                           src={photoDataUrl}
                           alt="Foto do treino"
-                          crossOrigin="anonymous"
                           draggable={false}
                           style={{
                             transform: `translate(${photoPos.x}px, ${photoPos.y}px) scale(${photoZoom})`,
