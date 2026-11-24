@@ -23,6 +23,10 @@ import {
   SwitchCamera,
   Trash2,
   Check,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Move,
 } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 
@@ -88,6 +92,12 @@ export default function ShareSessionButton({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
   const [siteUrl, setSiteUrl] = useState('yuefit.vercel.app')
   const [summary, setSummary] = useState<SessionSummary | null>(null)
+
+  // Estados de enquadramento (mover + zoom)
+  const [photoZoom, setPhotoZoom] = useState(1)
+  const [photoPos, setPhotoPos] = useState({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStartRef = useRef({ x: 0, y: 0 })
 
   // Estados da câmera ao vivo
   const [cameraActive, setCameraActive] = useState(false)
@@ -158,6 +168,11 @@ export default function ShareSessionButton({
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 
+  const resetPhotoTransform = () => {
+    setPhotoZoom(1)
+    setPhotoPos({ x: 0, y: 0 })
+  }
+
   const handleCloseModal = () => {
     setCameraActive(false)
     setShowModal(false)
@@ -167,7 +182,10 @@ export default function ShareSessionButton({
     e.preventDefault()
     e.stopPropagation()
     setShowModal(true)
-    if (summary) return
+    if (summary) {
+      if (photoDataUrl) setMode('photo')
+      return
+    }
 
     setLoading(true)
 
@@ -203,7 +221,6 @@ export default function ShareSessionButton({
 
       const uniqueExercises = new Set(myLogs.map((l: any) => l.exercise_id))
 
-      // Gera URL assinada privada (válida por 1 hora) se a sessão já tiver foto
       if (data.photo_path) {
         const { data: signedData } = await supabase.storage
           .from('workout-photos')
@@ -211,6 +228,7 @@ export default function ShareSessionButton({
 
         if (signedData?.signedUrl) {
           setPhotoDataUrl(signedData.signedUrl)
+          setMode('photo')
         }
       }
 
@@ -235,6 +253,7 @@ export default function ShareSessionButton({
   // Salva a foto no bucket privado e grava apenas o caminho na tabela
   const uploadAndSavePhoto = async (rawDataUrl: string) => {
     setPhotoDataUrl(rawDataUrl)
+    resetPhotoTransform()
     setUploadingPhoto(true)
     setPhotoSavedFeedback(false)
 
@@ -260,8 +279,8 @@ export default function ShareSessionButton({
 
       setPhotoSavedFeedback(true)
       setTimeout(() => setPhotoSavedFeedback(false), 3000)
-    } catch {
-      alert('A foto apareceu no preview, mas não foi possível salvar no registro.')
+    } catch (err: any) {
+      alert(`Erro ao salvar foto: ${err?.message || 'verifique as permissões do Supabase.'}`)
     } finally {
       setUploadingPhoto(false)
     }
@@ -277,6 +296,7 @@ export default function ShareSessionButton({
         .eq('id', sessionId)
 
       setPhotoDataUrl(null)
+      resetPhotoTransform()
     } catch {
       alert('Erro ao remover a foto.')
     } finally {
@@ -320,6 +340,29 @@ export default function ShareSessionButton({
     }
     reader.readAsDataURL(file)
     e.target.value = ''
+  }
+
+  // Handlers de arrastar a foto
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPhoto || !photoDataUrl) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setIsDragging(true)
+    dragStartRef.current = {
+      x: e.clientX - photoPos.x,
+      y: e.clientY - photoPos.y,
+    }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return
+    setPhotoPos({
+      x: e.clientX - dragStartRef.current.x,
+      y: e.clientY - dragStartRef.current.y,
+    })
+  }
+
+  const handlePointerUp = () => {
+    setIsDragging(false)
   }
 
   const generatePng = async () => {
@@ -386,20 +429,13 @@ export default function ShareSessionButton({
 
   const isSticker = mode === 'sticker'
   const isPhoto = mode === 'photo'
+  const hasPhotoTransform = photoZoom !== 1 || photoPos.x !== 0 || photoPos.y !== 0
 
   const modalContent = (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/85 backdrop-blur-md animate-in fade-in duration-200"
       onClick={handleCloseModal}
     >
-      <input
-        ref={galleryInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handlePhotoChange}
-        className="hidden"
-      />
-
       <div
         className="bg-surface border border-border/60 rounded-3xl max-w-sm w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -554,9 +590,13 @@ export default function ShareSessionButton({
                   {/* CARD EXPORTÁVEL */}
                   <div
                     ref={cardRef}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
                     className={`w-full rounded-[1.75rem] relative overflow-hidden ${
                       isPhoto
-                        ? 'aspect-[4/5] p-5 flex flex-col justify-between bg-[#09090b] text-white border-2 border-accent/60 shadow-[0_0_30px_-10px_rgba(var(--theme-accent-rgb),0.5)]'
+                        ? 'aspect-[4/5] p-5 flex flex-col justify-between bg-[#09090b] text-white border-2 border-accent/60 shadow-[0_0_30px_-10px_rgba(var(--theme-accent-rgb),0.5)] touch-none select-none cursor-grab active:cursor-grabbing'
                         : isSticker
                           ? 'p-5 bg-transparent text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]'
                           : 'p-5 bg-[#09090b] text-white border border-zinc-800 shadow-2xl'
@@ -569,7 +609,13 @@ export default function ShareSessionButton({
                           src={photoDataUrl}
                           alt="Foto do treino"
                           crossOrigin="anonymous"
-                          className="absolute inset-0 w-full h-full object-cover"
+                          draggable={false}
+                          style={{
+                            transform: `translate(${photoPos.x}px, ${photoPos.y}px) scale(${photoZoom})`,
+                          }}
+                          className={`absolute inset-0 w-full h-full object-cover select-none pointer-events-none ${
+                            isDragging ? '' : 'transition-transform duration-75'
+                          }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/15 to-black/90 pointer-events-none" />
                       </>
@@ -581,7 +627,7 @@ export default function ShareSessionButton({
                     )}
 
                     {/* Topo */}
-                    <div className="relative z-10 flex items-center justify-between">
+                    <div className="relative z-10 flex items-center justify-between pointer-events-none">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
                         <Flame className="w-3.5 h-3.5 fill-current" /> Treino Pago
                       </span>
@@ -591,7 +637,7 @@ export default function ShareSessionButton({
                     </div>
 
                     {/* Bloco Inferior */}
-                    <div className={`relative z-10 flex flex-col gap-3.5 ${isPhoto ? 'mt-auto' : 'mt-4'}`}>
+                    <div className={`relative z-10 flex flex-col gap-3.5 pointer-events-none ${isPhoto ? 'mt-auto' : 'mt-4'}`}>
                       <div>
                         <h2 className="text-xl font-heading font-black tracking-tight leading-snug text-white">
                           {summary.workoutName}
@@ -667,9 +713,9 @@ export default function ShareSessionButton({
                     </div>
                   </div>
 
-                  {/* Status de salvamento + Controles da foto */}
+                  {/* Controles de Enquadramento + Ações da foto */}
                   {isPhoto && photoDataUrl && (
-                    <div className="w-full space-y-2">
+                    <div className="w-full space-y-2.5">
                       {(uploadingPhoto || photoSavedFeedback) && (
                         <p className="text-[11px] font-bold text-center flex items-center justify-center gap-1.5 text-accent">
                           {uploadingPhoto ? (
@@ -683,6 +729,37 @@ export default function ShareSessionButton({
                           )}
                         </p>
                       )}
+
+                      {/* Barra de Zoom + Dica de Arrastar */}
+                      <div className="px-3 py-2 rounded-xl bg-surface border border-border/60 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-text-secondary">
+                          <span className="flex items-center gap-1">
+                            <Move className="w-3 h-3 text-accent" /> Arraste a foto para enquadrar
+                          </span>
+                          {hasPhotoTransform && (
+                            <button
+                              type="button"
+                              onClick={resetPhotoTransform}
+                              className="flex items-center gap-1 text-accent hover:underline"
+                            >
+                              <RotateCcw className="w-3 h-3" /> Resetar
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <ZoomOut className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+                          <input
+                            type="range"
+                            min="1"
+                            max="2.5"
+                            step="0.05"
+                            value={photoZoom}
+                            onChange={(e) => setPhotoZoom(parseFloat(e.target.value))}
+                            className="w-full accent-[rgb(var(--theme-accent-rgb))] h-1.5 bg-background rounded-lg cursor-pointer"
+                          />
+                          <ZoomIn className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+                        </div>
+                      </div>
 
                       <div className="flex items-center gap-2 w-full">
                         <button
@@ -757,6 +834,16 @@ export default function ShareSessionButton({
       >
         <Share2 className="w-4 h-4" />
       </button>
+
+      {/* Input da galeria fora do modal para não disparar o fechamento */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        onClick={(e) => e.stopPropagation()}
+        onChange={handlePhotoChange}
+        className="hidden"
+      />
 
       {showModal && mounted && createPortal(modalContent, document.body)}
     </>
