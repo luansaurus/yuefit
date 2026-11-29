@@ -20,24 +20,13 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { CARDIO_OPTIONS } from '@/lib/constants'
+import {
+  getWorkoutWithExercises,
+  getOpenSession,
+  getLastLogsByExercise,
+  type ExecutionWorkout,
+} from '@/lib/data/workoutExecution'
 import DumbbellLoader from '@/components/DumbbellLoader'
-
-type Exercise = {
-  id: string
-  name: string
-  technique: string | null
-  notes: string | null
-  target_sets: number
-  target_reps: string
-}
-
-type Workout = {
-  id: string
-  routine_id: string
-  name: string
-  is_duo: boolean
-  exercises: Exercise[]
-}
 
 type LogRow = {
   id: string
@@ -58,7 +47,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [saving, setSaving] = useState(false)
   const [savingStatus, setSavingStatus] = useState<string>('')
   const [canceling, setCanceling] = useState(false)
-  const [workout, setWorkout] = useState<Workout | null>(null)
+  const [workout, setWorkout] = useState<ExecutionWorkout | null>(null)
 
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -88,110 +77,30 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data: workoutData, error: workoutError } = await supabase
-        .from('workouts')
-        .select(`
-          id, name, is_duo, routine_id,
-          workout_exercises (
-            target_sets, target_reps, technique, notes,
-            exercises (id, name)
-          )
-        `)
-        .eq('id', workoutId)
-        .single()
-
-      if (workoutError || !workoutData) {
+      const workoutData = await getWorkoutWithExercises(supabase, workoutId)
+      if (!workoutData) {
         setLoading(false)
         return
       }
 
-      const formattedExercises = workoutData.workout_exercises.map((we: any) => ({
-        id: we.exercises.id,
-        name: we.exercises.name,
-        technique: we.technique,
-        notes: we.notes,
-        target_sets: we.target_sets,
-        target_reps: we.target_reps,
-      }))
+      setWorkout(workoutData)
+      setIsDuoMode(workoutData.is_duo)
 
-      setWorkout({
-        id: workoutData.id,
-        routine_id: workoutData.routine_id,
-        name: workoutData.name,
-        is_duo: !!workoutData.is_duo,
-        exercises: formattedExercises,
-      })
-      setIsDuoMode(!!workoutData.is_duo)
-
-      const { data: sessionData } = await supabase
-        .from('workout_sessions')
-        .select('id')
-        .eq('workout_id', workoutId)
-        .eq('user_id', user.id)
-        .is('completed_at', null)
-        .maybeSingle()
-
-      const loadedLogs: Record<string, Record<number, any>> = {}
-      const loadedLogIds: Record<string, Record<number, any>> = {}
-
-      if (sessionData) {
-        setExistingSessionId(sessionData.id)
-        const { data: dbLogs } = await supabase.from('workout_logs').select('*').eq('session_id', sessionData.id)
-
-        if (dbLogs) {
-          dbLogs.forEach((log) => {
-            const exId = log.exercise_id
-            const sIdx = log.set_number - 1
-
-            if (!loadedLogs[exId]) loadedLogs[exId] = {}
-            if (!loadedLogs[exId][sIdx]) loadedLogs[exId][sIdx] = {}
-            if (!loadedLogIds[exId]) loadedLogIds[exId] = {}
-            if (!loadedLogIds[exId][sIdx]) loadedLogIds[exId][sIdx] = {}
-
-            if (log.is_partner) {
-              loadedLogs[exId][sIdx].partnerWeight = log.weight.toString()
-              loadedLogs[exId][sIdx].partnerReps = log.reps.toString()
-              loadedLogIds[exId][sIdx].partner = log.id
-            } else {
-              loadedLogs[exId][sIdx].weight = log.weight.toString()
-              loadedLogs[exId][sIdx].reps = log.reps.toString()
-              loadedLogIds[exId][sIdx].personal = log.id
-            }
-          })
-        }
+      const { sessionId: openId, loadedLogs, loadedLogIds } = await getOpenSession(
+        supabase,
+        workoutId,
+        user.id
+      )
+      if (openId) {
+        setExistingSessionId(openId)
       }
 
-      const exerciseIds = formattedExercises.map((e: any) => e.id)
-
-      const { data: historyData } = await supabase
-        .from('workout_logs')
-        .select('exercise_id, weight, reps, is_partner, created_at, workout_sessions!inner(user_id, completed_at)')
-        .in('exercise_id', exerciseIds)
-        .eq('workout_sessions.user_id', user.id)
-        .not('workout_sessions.completed_at', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(300)
-
-      const lastLogsRecord: Record<
-        string,
-        { personal?: { weight: string; reps: string }; partner?: { weight: string; reps: string } }
-      > = {}
-
-      if (historyData) {
-        historyData.forEach((log: any) => {
-          if (!lastLogsRecord[log.exercise_id]) lastLogsRecord[log.exercise_id] = {}
-
-          if (log.is_partner && !lastLogsRecord[log.exercise_id].partner) {
-            lastLogsRecord[log.exercise_id].partner = { weight: log.weight, reps: log.reps }
-          } else if (!log.is_partner && !lastLogsRecord[log.exercise_id].personal) {
-            lastLogsRecord[log.exercise_id].personal = { weight: log.weight, reps: log.reps }
-          }
-        })
-      }
+      const exerciseIds = workoutData.exercises.map((e) => e.id)
+      const lastLogsRecord = await getLastLogsByExercise(supabase, exerciseIds, user.id, openId)
       setPreviousLogs(lastLogsRecord)
 
       const initialLogs: Record<string, Record<number, any>> = {}
-      formattedExercises.forEach((ex: any) => {
+      workoutData.exercises.forEach((ex) => {
         initialLogs[ex.id] = {}
         const defaultReps = ex.target_reps.match(/\d+/)?.[0] || ''
 
