@@ -127,11 +127,11 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
       if (sessionData) {
         setExistingSessionId(sessionData.id)
         const { data: dbLogs } = await supabase.from('workout_logs').select('*').eq('session_id', sessionData.id)
-        
+
         if (dbLogs) {
           dbLogs.forEach(log => {
             const exId = log.exercise_id
-            const sIdx = log.set_number - 1 
+            const sIdx = log.set_number - 1
 
             if (!loadedLogs[exId]) loadedLogs[exId] = {}
             if (!loadedLogs[exId][sIdx]) loadedLogs[exId][sIdx] = {}
@@ -151,20 +151,23 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         }
       }
 
+      const exerciseIds = formattedExercises.map((e: any) => e.id)
+
       const { data: historyData } = await supabase
         .from('workout_logs')
-        .select('exercise_id, weight, reps, is_partner, session_id, created_at')
-        .in('exercise_id', formattedExercises.map((e: any) => e.id))
+        .select('exercise_id, weight, reps, is_partner, created_at, workout_sessions!inner(user_id, completed_at)')
+        .in('exercise_id', exerciseIds)
+        .eq('workout_sessions.user_id', user.id)
+        .not('workout_sessions.completed_at', 'is', null)
         .order('created_at', { ascending: false })
+        .limit(300)
 
-      const lastLogsRecord: Record<string, { personal?: {weight: string, reps: string}, partner?: {weight: string, reps: string} }> = {}
-      
+      const lastLogsRecord: Record<string, { personal?: { weight: string; reps: string }; partner?: { weight: string; reps: string } }> = {}
+
       if (historyData) {
-        const pastLogs = historyData.filter(log => log.session_id !== sessionData?.id)
-        
-        pastLogs.forEach(log => {
+        historyData.forEach((log: any) => {
           if (!lastLogsRecord[log.exercise_id]) lastLogsRecord[log.exercise_id] = {}
-          
+
           if (log.is_partner && !lastLogsRecord[log.exercise_id].partner) {
             lastLogsRecord[log.exercise_id].partner = { weight: log.weight, reps: log.reps }
           } else if (!log.is_partner && !lastLogsRecord[log.exercise_id].personal) {
@@ -175,16 +178,16 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
       setPreviousLogs(lastLogsRecord)
 
       const initialLogs: Record<string, Record<number, any>> = {}
-      formattedExercises.forEach(ex => {
+      formattedExercises.forEach((ex: any) => {
         initialLogs[ex.id] = {}
-        const defaultReps = ex.target_reps.match(/\d+/)?.[0] || '' 
-        
+        const defaultReps = ex.target_reps.match(/\d+/)?.[0] || ''
+
         for (let i = 0; i < ex.target_sets; i++) {
           const currentLog = loadedLogs[ex.id]?.[i] || {}
-          
+
           const prevPersonal = lastLogsRecord[ex.id]?.personal
           const prevPartner = lastLogsRecord[ex.id]?.partner
-          
+
           initialLogs[ex.id][i] = {
             weight: currentLog.weight || prevPersonal?.weight || '',
             reps: currentLog.reps || prevPersonal?.reps || defaultReps,
@@ -193,7 +196,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
           }
         }
       })
-      
+
       setLogs(initialLogs)
       setLogIds(loadedLogIds)
       setLoading(false)
