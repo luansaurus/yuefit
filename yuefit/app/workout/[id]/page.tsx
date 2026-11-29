@@ -24,6 +24,16 @@ type Workout = {
   exercises: Exercise[]
 }
 
+type LogRow = {
+  id: string
+  session_id: string
+  exercise_id: string
+  set_number: number
+  weight: number
+  reps: number
+  is_partner: boolean
+}
+
 const CARDIO_OPTIONS = ['Esteira', 'Bike', 'Escada', 'Elíptico', 'Caminhada', 'Corrida']
 
 export default function WorkoutExecutionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -261,69 +271,133 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     })
   }
 
+  const mergeNewLogIds = (
+    newIds: Record<string, Record<number, { personal?: string; partner?: string }>>
+  ) => {
+    if (Object.keys(newIds).length === 0) return
+    setLogIds((prev) => {
+      const next = { ...prev }
+      for (const exId of Object.keys(newIds)) {
+        next[exId] = { ...(next[exId] || {}) }
+        for (const sIdxStr of Object.keys(newIds[exId])) {
+          const sIdx = Number(sIdxStr)
+          next[exId][sIdx] = {
+            ...(next[exId][sIdx] || {}),
+            ...newIds[exId][sIdx],
+          }
+        }
+      }
+      return next
+    })
+  }
+
+  const buildRowForSet = (
+    exerciseId: string,
+    setIndex: number,
+    isPartner: boolean,
+    forceZero: boolean,
+    newIdsCollector: Record<string, Record<number, { personal?: string; partner?: string }>>
+  ): LogRow | null => {
+    if (!sessionId) return null
+    const setData = logs[exerciseId]?.[setIndex] || {}
+
+    const rawWeight = isPartner ? setData.partnerWeight : setData.weight
+    const rawReps = isPartner ? setData.partnerReps : setData.reps
+
+    if (!forceZero && (!rawWeight || !rawReps)) return null
+
+    const finalWeight = rawWeight !== undefined && rawWeight !== '' ? parseFloat(rawWeight) : 0
+    const finalReps = rawReps !== undefined && rawReps !== '' ? parseInt(rawReps, 10) : 0
+
+    const logIdKey = isPartner ? 'partner' : 'personal'
+    let id = logIds[exerciseId]?.[setIndex]?.[logIdKey]
+
+    if (!id) {
+      id = crypto.randomUUID()
+      if (!newIdsCollector[exerciseId]) newIdsCollector[exerciseId] = {}
+      if (!newIdsCollector[exerciseId][setIndex]) newIdsCollector[exerciseId][setIndex] = {}
+      newIdsCollector[exerciseId][setIndex][logIdKey] = id
+    }
+
+    return {
+      id,
+      session_id: sessionId,
+      exercise_id: exerciseId,
+      set_number: setIndex + 1,
+      weight: finalWeight,
+      reps: finalReps,
+      is_partner: isPartner,
+    }
+  }
+
+  const buildLogRows = (exerciseIds: string[], forceZero: boolean): LogRow[] => {
+    if (!sessionId || !workout) return []
+    const rows: LogRow[] = []
+    const newIds: Record<string, Record<number, { personal?: string; partner?: string }>> = {}
+
+    for (const exerciseId of exerciseIds) {
+      const ex = workout.exercises.find((e) => e.id === exerciseId)
+      if (!ex) continue
+
+      for (let i = 0; i < ex.target_sets; i++) {
+        const personalRow = buildRowForSet(exerciseId, i, false, forceZero, newIds)
+        if (personalRow) rows.push(personalRow)
+
+        if (isDuoMode) {
+          const partnerRow = buildRowForSet(exerciseId, i, true, forceZero, newIds)
+          if (partnerRow) rows.push(partnerRow)
+        }
+      }
+    }
+
+    mergeNewLogIds(newIds)
+    return rows
+  }
+
+  const saveLogRows = async (rows: LogRow[]): Promise<boolean> => {
+    if (rows.length === 0) return true
+    const { error } = await supabase
+      .from('workout_logs')
+      .upsert(rows, { onConflict: 'id' })
+
+    if (error) {
+      console.error('Erro ao salvar séries:', error)
+      alert('Erro ao salvar séries: ' + error.message)
+      return false
+    }
+    return true
+  }
+
   const handleAutoSaveSet = async (
     exerciseId: string,
     setIndex: number,
     isPartner: boolean = false,
     forceZero: boolean = false
   ) => {
-    if (!sessionId) return
-    const setData = logs[exerciseId]?.[setIndex] || {}
+    const newIds: Record<string, Record<number, { personal?: string; partner?: string }>> = {}
+    const row = buildRowForSet(exerciseId, setIndex, isPartner, forceZero, newIds)
+    if (!row) return
 
-    const rawWeight = isPartner ? setData.partnerWeight : setData.weight
-    const rawReps = isPartner ? setData.partnerReps : setData.reps
-
-    if (!forceZero && (!rawWeight || !rawReps)) return
-
-    const finalWeight = rawWeight !== undefined && rawWeight !== '' ? parseFloat(rawWeight) : 0
-    const finalReps = rawReps !== undefined && rawReps !== '' ? parseInt(rawReps, 10) : 0
-
-    const logIdKey = isPartner ? 'partner' : 'personal'
-    const existingId = logIds[exerciseId]?.[setIndex]?.[logIdKey]
-
-    if (existingId) {
-      await supabase
-        .from('workout_logs')
-        .update({ weight: finalWeight, reps: finalReps })
-        .eq('id', existingId)
-    } else {
-      const { data } = await supabase
-        .from('workout_logs')
-        .insert({
-          session_id: sessionId,
-          exercise_id: exerciseId,
-          set_number: setIndex + 1,
-          weight: finalWeight,
-          reps: finalReps,
-          is_partner: isPartner,
-        })
-        .select('id')
-        .single()
-
-      if (data) {
-        setLogIds((prev) => ({
-          ...prev,
-          [exerciseId]: {
-            ...(prev[exerciseId] || {}),
-            [setIndex]: {
-              ...(prev[exerciseId]?.[setIndex] || {}),
-              [logIdKey]: data.id,
-            },
-          },
-        }))
-      }
-    }
+    mergeNewLogIds(newIds)
+    await saveLogRows([row])
   }
 
   const handleBlurSet = async (exerciseId: string, setIndex: number, isPartner: boolean = false) => {
     if (setIndex === 0) {
-      const exercise = workout?.exercises.find(e => e.id === exerciseId)
+      const exercise = workout?.exercises.find((e) => e.id === exerciseId)
       const totalSets = exercise?.target_sets || 1
+      const rows: LogRow[] = []
+      const newIds: Record<string, Record<number, { personal?: string; partner?: string }>> = {}
+
       for (let i = 0; i < totalSets; i++) {
         if (i === 0 || !unlockedSets[exerciseId]?.[i]) {
-          await handleAutoSaveSet(exerciseId, i, isPartner, false)
+          const row = buildRowForSet(exerciseId, i, isPartner, false, newIds)
+          if (row) rows.push(row)
         }
       }
+
+      mergeNewLogIds(newIds)
+      await saveLogRows(rows)
     } else {
       await handleAutoSaveSet(exerciseId, setIndex, isPartner, false)
     }
@@ -386,19 +460,16 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   const handleSaveExercise = async (exerciseId: string) => {
     if (!sessionId) return
-    setSavingExercise(prev => ({ ...prev, [exerciseId]: true }))
+    setSavingExercise((prev) => ({ ...prev, [exerciseId]: true }))
 
-    const ex = workout?.exercises.find(e => e.id === exerciseId)
-    if (ex) {
-      for (let i = 0; i < ex.target_sets; i++) {
-        await handleAutoSaveSet(exerciseId, i, false, false)
-        if (isDuoMode) await handleAutoSaveSet(exerciseId, i, true, false)
-      }
+    const rows = buildLogRows([exerciseId], false)
+    const ok = await saveLogRows(rows)
+
+    if (ok) {
+      setSavedExercises((prev) => ({ ...prev, [exerciseId]: true }))
+      setExpandedExercises((prev) => ({ ...prev, [exerciseId]: false }))
     }
-
-    setSavedExercises(prev => ({ ...prev, [exerciseId]: true }))
-    setSavingExercise(prev => ({ ...prev, [exerciseId]: false }))
-    setExpandedExercises(prev => ({ ...prev, [exerciseId]: false }))
+    setSavingExercise((prev) => ({ ...prev, [exerciseId]: false }))
   }
 
   const handleFinishWorkout = async () => {
@@ -406,34 +477,41 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
     setSaving(true)
     setSavingStatus('Salvando todas as séries...')
 
-    for (const ex of workout.exercises) {
-      if (!savedExercises[ex.id]) {
-        for (let i = 0; i < ex.target_sets; i++) {
-          await handleAutoSaveSet(ex.id, i, false, true)
-          if (isDuoMode) await handleAutoSaveSet(ex.id, i, true, true)
-        }
+    try {
+      const unsavedExerciseIds = workout.exercises
+        .filter((ex) => !savedExercises[ex.id])
+        .map((ex) => ex.id)
+
+      const rows = buildLogRows(unsavedExerciseIds, true)
+      const ok = await saveLogRows(rows)
+      if (!ok) return
+
+      setSavingStatus('Finalizando sessão de treino...')
+      const updatePayload: Record<string, any> = {
+        completed_at: new Date().toISOString(),
       }
+
+      const parsedMinutes = parseInt(cardioMinutes, 10)
+      if (hasCardio && cardioType.trim() && parsedMinutes > 0) {
+        updatePayload.cardio_type = cardioType.trim()
+        updatePayload.cardio_minutes = parsedMinutes
+      }
+
+      const { error: sessionError } = await supabase
+        .from('workout_sessions')
+        .update(updatePayload)
+        .eq('id', sessionId)
+
+      if (sessionError) throw sessionError
+
+      setSavingStatus('Treino salvo! Voltando ao início...')
+      router.push('/')
+      router.refresh()
+    } catch (error: any) {
+      alert('Erro ao finalizar treino: ' + error.message)
+    } finally {
+      setSaving(false)
     }
-
-    setSavingStatus('Finalizando sessão de treino...')
-    const updatePayload: Record<string, any> = {
-      completed_at: new Date().toISOString(),
-    }
-
-    const parsedMinutes = parseInt(cardioMinutes, 10)
-    if (hasCardio && cardioType.trim() && parsedMinutes > 0) {
-      updatePayload.cardio_type = cardioType.trim()
-      updatePayload.cardio_minutes = parsedMinutes
-    }
-
-    await supabase
-      .from('workout_sessions')
-      .update(updatePayload)
-      .eq('id', sessionId)
-
-    setSavingStatus('Treino salvo! Voltando ao início...')
-    router.push('/')
-    router.refresh()
   }
 
   const moveExercise = (index: number, direction: 'up' | 'down') => {
@@ -513,7 +591,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
             <div className="flex items-center gap-3 shrink-0">
               <button 
                 onClick={() => setIsDuoMode(!isDuoMode)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'}`}
               >
                 <Users className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Dupla</span>
               </button>
@@ -797,7 +875,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                   className="p-4 sm:p-5 flex items-center justify-between cursor-pointer select-none hover:bg-surface-hover/40 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-xl border transition-colors ${hasCardio ? 'bg-accent/15 border-accent/30 text-accent' : 'bg-surface border-border text-text-secondary'}`}>
+                    <div className={`p-2.5 rounded-xl border transition-colors ${hasCardio ? 'bg-accent/15 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'}`}>
                       <HeartPulse className="w-5 h-5" />
                     </div>
                     <div>
