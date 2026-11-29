@@ -3,13 +3,13 @@
 import { useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
-import { Users, Loader2, CheckCircle, AlertTriangle, ArrowRight } from 'lucide-react'
+import { Users, Loader2, CheckCircle, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 
 export default function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params)
   const router = useRouter()
-  
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
@@ -22,12 +22,11 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const handleAccept = async () => {
     setLoading(true)
     setError('')
-    
+
     // Verifica se a pessoa já está logada
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      alert('Você precisa fazer login no YueFit antes de aceitar o convite!')
-      router.push('/login')
+      router.push(`/login?next=/invite/${token}`)
       return
     }
 
@@ -35,19 +34,19 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
     const { error: rpcError } = await supabase.rpc('accept_invite', { token })
 
     if (rpcError) {
-      setError('Este convite é inválido ou você já está vinculado a outra dupla.')
+      setError(rpcError.message || 'Este convite é inválido ou você já está vinculado a outra dupla.')
     } else {
       setSuccess(true)
       setTimeout(() => router.push('/'), 2000)
     }
-    
+
     setLoading(false)
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-6 relative">
       <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0" />
-      
+
       <div className="bg-surface border border-border/50 p-8 rounded-3xl max-w-sm w-full shadow-2xl relative z-10 text-center">
         {success ? (
           <div className="animate-in zoom-in-95 duration-300">
@@ -62,11 +61,11 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
             <div className="w-20 h-20 bg-accent/10 border border-accent/20 text-accent rounded-full flex items-center justify-center mx-auto mb-6">
               <Users className="w-10 h-10" />
             </div>
-            
+
             <h1 className="text-2xl font-heading font-bold text-text-primary mb-3">
               Convite de Dupla
             </h1>
-            
+
             {error ? (
               <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl mb-6 flex flex-col items-center text-red-500">
                 <AlertTriangle className="w-6 h-6 mb-2" />
@@ -79,14 +78,14 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
             )}
 
             <div className="space-y-3">
-              <button 
+              <button
                 onClick={handleAccept}
                 disabled={loading}
                 className="w-full py-4 bg-accent text-background rounded-2xl font-bold text-lg flex justify-center items-center gap-2 hover:brightness-110 transition-all disabled:opacity-70 shadow-[0_0_20px_rgba(var(--theme-accent-rgb),0.3)]"
               >
                 {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Aceitar e Conectar'}
               </button>
-              <Link 
+              <Link
                 href="/"
                 className="block w-full py-4 text-text-secondary font-bold hover:text-text-primary transition-colors"
               >

@@ -378,74 +378,35 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    
+
     try {
-      let currentRoutineId = routineId
+      const payload = workouts.map((w) => ({
+        id: w.id,
+        name: w.name,
+        targetDays: w.targetDays,
+        isDuo: w.isDuo,
+        exercises: w.exercises.map(({ name, sets, reps, technique, notes }) => ({
+          name,
+          sets,
+          reps,
+          technique,
+          notes,
+        })),
+      }))
 
-      if (isEditing && currentRoutineId) {
-        await supabase.from('routines').update({ name: routineName }).eq('id', currentRoutineId)
-      } else {
-        const { data: newRoutine, error: routineError } = await supabase.from('routines').insert({ name: routineName }).select('id').single()
-        if (routineError) throw routineError
-        currentRoutineId = newRoutine.id
-      }
+      const { error } = await supabase.rpc('save_routine', {
+        p_routine_id: isEditing ? routineId : null,
+        p_name: routineName,
+        p_workouts: payload,
+      })
 
-      if (isEditing && currentRoutineId) {
-        const activeWorkoutIds = workouts.filter(w => !w.id.startsWith('temp-')).map(w => w.id)
-        const { data: existingWorkouts } = await supabase.from('workouts').select('id').eq('routine_id', currentRoutineId)
-        const idsToDelete = (existingWorkouts?.map(w => w.id) || []).filter(id => !activeWorkoutIds.includes(id))
-        if (idsToDelete.length > 0) {
-          await supabase.from('workouts').delete().in('id', idsToDelete)
-        }
-      }
+      if (error) throw error
 
-      for (const workout of workouts) {
-        let currentDbWorkoutId = workout.id
-
-        if (workout.id.startsWith('temp-')) {
-          const { data: newWorkout, error: workoutError } = await supabase.from('workouts')
-            .insert({ routine_id: currentRoutineId, name: workout.name, target_days: workout.targetDays, is_duo: workout.isDuo })
-            .select('id').single()
-            
-          if (workoutError) throw workoutError
-          currentDbWorkoutId = newWorkout.id
-        } else {
-          await supabase.from('workouts')
-            .update({ name: workout.name, target_days: workout.targetDays, is_duo: workout.isDuo })
-            .eq('id', currentDbWorkoutId)
-        }
-
-        await supabase.from('workout_exercises').delete().eq('workout_id', currentDbWorkoutId)
-
-        for (let i = 0; i < workout.exercises.length; i++) {
-          const ex = workout.exercises[i]
-          
-          let { data: existingEx } = await supabase.from('exercises').select('id').ilike('name', ex.name).single()
-          let exerciseId = existingEx?.id
-          
-          if (!exerciseId) {
-            const { data: newEx } = await supabase.from('exercises').insert({ name: ex.name }).select('id').single()
-            exerciseId = newEx?.id
-          }
-
-          if (exerciseId) {
-            await supabase.from('workout_exercises').insert({
-              workout_id: currentDbWorkoutId, 
-              exercise_id: exerciseId, 
-              sort_order: i + 1, 
-              target_sets: parseInt(ex.sets), 
-              target_reps: ex.reps, 
-              technique: ex.technique === 'Padrão' ? null : ex.technique,
-              notes: ex.notes
-            })
-          }
-        }
-      }
-      
       router.push('/routines')
       router.refresh()
     } catch (error: any) {
       alert('Erro ao salvar: ' + error.message)
+    } finally {
       setLoading(false)
     }
   }

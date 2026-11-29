@@ -100,18 +100,30 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
     try {
       if (deletedLogIds.length > 0) {
-        await supabase.from('workout_logs').delete().in('id', deletedLogIds)
+        const { error: deleteError } = await supabase
+          .from('workout_logs')
+          .delete()
+          .in('id', deletedLogIds)
+        if (deleteError) throw deleteError
       }
 
-      for (const log of logs) {
-        if (!log.weight || !log.reps) continue
-        await supabase
+      const validRows = logs
+        .filter((log) => log.weight !== '' && log.reps !== '')
+        .map((log) => ({
+          id: log.id,
+          session_id: sessionId,
+          exercise_id: log.exercise_id,
+          set_number: log.set_number,
+          weight: parseFloat(log.weight),
+          reps: parseInt(log.reps, 10),
+          is_partner: log.is_partner,
+        }))
+
+      if (validRows.length > 0) {
+        const { error: upsertError } = await supabase
           .from('workout_logs')
-          .update({
-            weight: parseFloat(log.weight),
-            reps: parseInt(log.reps, 10),
-          })
-          .eq('id', log.id)
+          .upsert(validRows, { onConflict: 'id' })
+        if (upsertError) throw upsertError
       }
 
       setSavingText('Alterações salvas!')
@@ -119,6 +131,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
       router.refresh()
     } catch (err: any) {
       alert('Erro ao salvar alterações: ' + err.message)
+    } finally {
       setSaving(false)
     }
   }
