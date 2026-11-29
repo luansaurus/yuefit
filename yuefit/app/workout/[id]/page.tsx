@@ -3,8 +3,23 @@
 import { useState, useEffect, use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
-import { ArrowLeft, X, CheckCircle, Timer, Loader2, Users, Save, AlignLeft, Pencil, History, ChevronDown, ChevronUp, HeartPulse } from 'lucide-react'
+import {
+  ArrowLeft,
+  X,
+  CheckCircle,
+  Timer,
+  Loader2,
+  Users,
+  Save,
+  AlignLeft,
+  Pencil,
+  History,
+  ChevronDown,
+  ChevronUp,
+  HeartPulse,
+} from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { CARDIO_OPTIONS } from '@/lib/constants'
 import DumbbellLoader from '@/components/DumbbellLoader'
 
 type Exercise = {
@@ -34,33 +49,31 @@ type LogRow = {
   is_partner: boolean
 }
 
-const CARDIO_OPTIONS = ['Esteira', 'Bike', 'Escada', 'Elíptico', 'Caminhada', 'Corrida']
-
 export default function WorkoutExecutionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: workoutId } = use(params)
   const router = useRouter()
-  
+
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savingStatus, setSavingStatus] = useState<string>('')
   const [canceling, setCanceling] = useState(false)
   const [workout, setWorkout] = useState<Workout | null>(null)
-  
+
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [isDuoMode, setIsDuoMode] = useState(false)
-  
+
   const [savedExercises, setSavedExercises] = useState<Record<string, boolean>>({})
   const [savingExercise, setSavingExercise] = useState<Record<string, boolean>>({})
-  
+
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [unlockedReps, setUnlockedReps] = useState<Record<string, Record<number, boolean>>>({})
   const [unlockedSets, setUnlockedSets] = useState<Record<string, Record<number, boolean>>>({})
-  
+
   const [logs, setLogs] = useState<Record<string, Record<number, any>>>({})
-  const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({}) 
-  
+  const [logIds, setLogIds] = useState<Record<string, Record<number, any>>>({})
+
   const [previousLogs, setPreviousLogs] = useState<Record<string, any>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
 
@@ -68,10 +81,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   const [cardioType, setCardioType] = useState('')
   const [cardioMinutes, setCardioMinutes] = useState('')
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   useEffect(() => {
     async function loadWorkoutAndSession() {
@@ -101,17 +111,17 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         technique: we.technique,
         notes: we.notes,
         target_sets: we.target_sets,
-        target_reps: we.target_reps
+        target_reps: we.target_reps,
       }))
 
       setWorkout({
         id: workoutData.id,
         routine_id: workoutData.routine_id,
         name: workoutData.name,
-        is_duo: workoutData.is_duo,
-        exercises: formattedExercises
+        is_duo: !!workoutData.is_duo,
+        exercises: formattedExercises,
       })
-      setIsDuoMode(workoutData.is_duo)
+      setIsDuoMode(!!workoutData.is_duo)
 
       const { data: sessionData } = await supabase
         .from('workout_sessions')
@@ -129,7 +139,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         const { data: dbLogs } = await supabase.from('workout_logs').select('*').eq('session_id', sessionData.id)
 
         if (dbLogs) {
-          dbLogs.forEach(log => {
+          dbLogs.forEach((log) => {
             const exId = log.exercise_id
             const sIdx = log.set_number - 1
 
@@ -162,7 +172,10 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         .order('created_at', { ascending: false })
         .limit(300)
 
-      const lastLogsRecord: Record<string, { personal?: { weight: string; reps: string }; partner?: { weight: string; reps: string } }> = {}
+      const lastLogsRecord: Record<
+        string,
+        { personal?: { weight: string; reps: string }; partner?: { weight: string; reps: string } }
+      > = {}
 
       if (historyData) {
         historyData.forEach((log: any) => {
@@ -192,7 +205,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
             weight: currentLog.weight || prevPersonal?.weight || '',
             reps: currentLog.reps || prevPersonal?.reps || defaultReps,
             partnerWeight: currentLog.partnerWeight || prevPartner?.weight || '',
-            partnerReps: currentLog.partnerReps || prevPartner?.reps || defaultReps
+            partnerReps: currentLog.partnerReps || prevPartner?.reps || defaultReps,
           }
         }
       })
@@ -246,14 +259,14 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   const updateLog = (exerciseId: string, setIndex: number, field: string, value: string) => {
     if (savedExercises[exerciseId]) return
-    const exercise = workout?.exercises.find(e => e.id === exerciseId)
+    const exercise = workout?.exercises.find((e) => e.id === exerciseId)
     const totalSets = exercise?.target_sets || 1
 
-    setLogs(prev => {
+    setLogs((prev) => {
       const exerciseLogs = { ...(prev[exerciseId] || {}) }
       exerciseLogs[setIndex] = {
         ...(exerciseLogs[setIndex] || {}),
-        [field]: value
+        [field]: value,
       }
 
       if (setIndex === 0) {
@@ -261,7 +274,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
           if (!unlockedSets[exerciseId]?.[i]) {
             exerciseLogs[i] = {
               ...(exerciseLogs[i] || {}),
-              [field]: value
+              [field]: value,
             }
           }
         }
@@ -269,7 +282,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
       return {
         ...prev,
-        [exerciseId]: exerciseLogs
+        [exerciseId]: exerciseLogs,
       }
     })
   }
@@ -407,44 +420,44 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
   }
 
   const toggleExercise = (exerciseId: string) => {
-    setExpandedExercises(prev => ({
+    setExpandedExercises((prev) => ({
       ...prev,
-      [exerciseId]: !prev[exerciseId]
+      [exerciseId]: !prev[exerciseId],
     }))
   }
 
   const toggleUnlockReps = (exerciseId: string, setIndex: number) => {
     const isCurrentlyUnlocked = !!unlockedReps[exerciseId]?.[setIndex]
-    setUnlockedReps(prev => ({
+    setUnlockedReps((prev) => ({
       ...prev,
       [exerciseId]: {
         ...(prev[exerciseId] || {}),
-        [setIndex]: !isCurrentlyUnlocked
-      }
+        [setIndex]: !isCurrentlyUnlocked,
+      },
     }))
   }
 
   const toggleUnlockSet = (exerciseId: string, setIndex: number) => {
     const isCurrentlyUnlocked = !!unlockedSets[exerciseId]?.[setIndex]
 
-    setUnlockedSets(prev => ({
+    setUnlockedSets((prev) => ({
       ...prev,
       [exerciseId]: {
         ...(prev[exerciseId] || {}),
-        [setIndex]: !isCurrentlyUnlocked
-      }
+        [setIndex]: !isCurrentlyUnlocked,
+      },
     }))
 
     if (isCurrentlyUnlocked) {
-      setLogs(prev => {
+      setLogs((prev) => {
         const firstSet = prev[exerciseId]?.[0]
         if (!firstSet) return prev
         return {
           ...prev,
           [exerciseId]: {
             ...(prev[exerciseId] || {}),
-            [setIndex]: { ...firstSet }
-          }
+            [setIndex]: { ...firstSet },
+          },
         }
       })
     }
@@ -490,7 +503,11 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
       if (!ok) return
 
       setSavingStatus('Finalizando sessão de treino...')
-      const updatePayload: Record<string, any> = {
+      const updatePayload: {
+        completed_at: string
+        cardio_type?: string
+        cardio_minutes?: number
+      } = {
         completed_at: new Date().toISOString(),
       }
 
@@ -541,7 +558,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="min-h-screen bg-background text-text-primary pb-24 relative overflow-hidden">
-      
       {/* OVERLAYS DE LOADING */}
       {starting && <DumbbellLoader fullScreen text="Iniciando treino..." />}
       {saving && <DumbbellLoader fullScreen text={savingStatus || 'Salvando treino...'} />}
@@ -587,14 +603,18 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
               <ArrowLeft className="w-5 h-5" />
             </Link>
             <Timer className={`w-5 h-5 shrink-0 ${sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'}`} />
-            <h1 className="font-heading font-extrabold text-lg tracking-wide truncate max-w-[150px] sm:max-w-xs">{workout.name}</h1>
+            <h1 className="font-heading font-extrabold text-lg tracking-wide truncate max-w-[150px] sm:max-w-xs">
+              {workout.name}
+            </h1>
           </div>
-          
+
           {sessionId && (
             <div className="flex items-center gap-3 shrink-0">
-              <button 
+              <button
                 onClick={() => setIsDuoMode(!isDuoMode)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'}`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${
+                  isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'
+                }`}
               >
                 <Users className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Dupla</span>
               </button>
@@ -610,7 +630,6 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
         </header>
 
         <main className="max-w-3xl mx-auto px-4 sm:px-6 mt-6">
-          
           {!sessionId ? (
             <div className="animate-fade-in-up">
               <div className="glass p-8 rounded-[2rem] text-center flex flex-col items-center shadow-lg border-t-accent/20">
@@ -618,10 +637,14 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                 <p className="text-text-secondary mb-8 font-medium">
                   {workout.exercises.length} exercícios na lista.
                 </p>
-                
+
                 <div className="w-full bg-surface-hover/50 border border-border/50 rounded-2xl p-4 mb-8 flex items-center justify-between transition-colors">
                   <div className="flex items-center gap-4">
-                    <div className={`p-2.5 rounded-xl transition-all shadow-sm ${isDuoMode ? 'bg-accent/20 text-accent border border-accent/30' : 'bg-surface border border-border text-text-secondary'}`}>
+                    <div
+                      className={`p-2.5 rounded-xl transition-all shadow-sm ${
+                        isDuoMode ? 'bg-accent/20 text-accent border border-accent/30' : 'bg-surface border border-border text-text-secondary'
+                      }`}
+                    >
                       <Users className="w-5 h-5" />
                     </div>
                     <div className="text-left">
@@ -629,15 +652,21 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                       <span className="text-xs text-text-secondary">Ativar registros para o parceiro</span>
                     </div>
                   </div>
-                  <button 
+                  <button
                     onClick={() => setIsDuoMode(!isDuoMode)}
-                    className={`w-14 h-7 rounded-full p-1 transition-colors duration-300 shadow-inner ${isDuoMode ? 'bg-accent' : 'bg-surface border border-border'}`}
+                    className={`w-14 h-7 rounded-full p-1 transition-colors duration-300 shadow-inner ${
+                      isDuoMode ? 'bg-accent' : 'bg-surface border border-border'
+                    }`}
                   >
-                    <div className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-md ${isDuoMode ? 'translate-x-7' : 'translate-x-0'}`} />
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-md ${
+                        isDuoMode ? 'translate-x-7' : 'translate-x-0'
+                      }`}
+                    />
                   </button>
                 </div>
 
-                <button 
+                <button
                   onClick={handleStartWorkout}
                   disabled={starting}
                   className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
@@ -654,23 +683,29 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                 const isExpanded = expandedExercises[exercise.id]
 
                 return (
-                  <div 
-                    key={exercise.id} 
+                  <div
+                    key={exercise.id}
                     className={`glass rounded-[1.5rem] transition-all duration-300 overflow-hidden flex items-stretch ${
                       isSaved ? 'border-accent/40 opacity-70' : 'border-border'
                     }`}
                   >
                     <div className="flex flex-col items-center justify-center px-1 sm:px-2 border-r border-border/30 bg-surface-hover/20">
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); moveExercise(exIndex, 'up') }}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          moveExercise(exIndex, 'up')
+                        }}
                         disabled={exIndex === 0}
                         className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
                       >
                         <ChevronUp className="w-5 h-5" />
                       </button>
-                      
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); moveExercise(exIndex, 'down') }}
+
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          moveExercise(exIndex, 'down')
+                        }}
                         disabled={exIndex === workout.exercises.length - 1}
                         className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
                       >
@@ -679,15 +714,21 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                     </div>
 
                     <div className="flex-1">
-                      <div 
+                      <div
                         onClick={() => toggleExercise(exercise.id)}
-                        className={`p-4 sm:p-5 flex justify-between items-start gap-4 cursor-pointer select-none transition-colors hover:bg-surface-hover/40 ${isExpanded ? 'bg-surface-hover/20 border-b border-border/30' : ''}`}
+                        className={`p-4 sm:p-5 flex justify-between items-start gap-4 cursor-pointer select-none transition-colors hover:bg-surface-hover/40 ${
+                          isExpanded ? 'bg-surface-hover/20 border-b border-border/30' : ''
+                        }`}
                       >
                         <div className="flex-1">
                           <span className="text-accent text-[10px] font-bold uppercase tracking-widest block mb-1">
                             Ex {exIndex + 1}
                           </span>
-                          <h3 className={`text-lg font-heading font-bold leading-tight flex items-center flex-wrap gap-2 ${isSaved ? 'text-accent' : 'text-text-primary'}`}>
+                          <h3
+                            className={`text-lg font-heading font-bold leading-tight flex items-center flex-wrap gap-2 ${
+                              isSaved ? 'text-accent' : 'text-text-primary'
+                            }`}
+                          >
                             {exercise.name}
                             {exercise.technique && (
                               <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-accent/10 text-accent border border-accent/20">
@@ -695,10 +736,10 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               </span>
                             )}
                           </h3>
-                          
+
                           {exercise.notes && (
                             <p className="text-text-secondary/80 text-xs mt-2 flex items-start gap-1.5">
-                              <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" /> 
+                              <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" />
                               <span className="italic leading-relaxed">{exercise.notes}</span>
                             </p>
                           )}
@@ -710,7 +751,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               {exercise.target_sets}x {exercise.target_reps}
                             </span>
                           </div>
-                          
+
                           {isSaved && !isExpanded && (
                             <span className="text-[10px] font-bold text-accent uppercase tracking-widest flex items-center gap-1">
                               <CheckCircle className="w-3 h-3" /> Salvo
@@ -721,7 +762,8 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
                       {isExpanded && (
                         <div>
-                          {(previousLogs[exercise.id]?.personal || (isDuoMode && previousLogs[exercise.id]?.partner)) && (
+                          {(previousLogs[exercise.id]?.personal ||
+                            (isDuoMode && previousLogs[exercise.id]?.partner)) && (
                             <div className="px-4 sm:px-5 py-3 bg-background border-b border-border/30 flex items-center gap-3">
                               <span className="text-[10px] font-bold text-text-secondary uppercase tracking-widest flex items-center gap-1.5 shrink-0">
                                 <History className="w-3.5 h-3.5" /> Último
@@ -729,12 +771,16 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                               <div className="flex gap-2 flex-wrap">
                                 {previousLogs[exercise.id]?.personal && (
                                   <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider bg-surface-hover px-2 py-1 rounded-lg border border-border/50">
-                                    Você: {previousLogs[exercise.id].personal.weight}kg <span className="opacity-50 lowercase">x</span> {previousLogs[exercise.id].personal.reps}
+                                    Você: {previousLogs[exercise.id].personal.weight}kg{' '}
+                                    <span className="opacity-50 lowercase">x</span>{' '}
+                                    {previousLogs[exercise.id].personal.reps}
                                   </span>
                                 )}
                                 {isDuoMode && previousLogs[exercise.id]?.partner && (
                                   <span className="text-[10px] font-bold text-accent/80 uppercase tracking-wider bg-accent/5 px-2 py-1 rounded-lg border border-accent/20">
-                                    Dupla: {previousLogs[exercise.id].partner.weight}kg <span className="opacity-50 lowercase">x</span> {previousLogs[exercise.id].partner.reps}
+                                    Dupla: {previousLogs[exercise.id].partner.weight}kg{' '}
+                                    <span className="opacity-50 lowercase">x</span>{' '}
+                                    {previousLogs[exercise.id].partner.reps}
                                   </span>
                                 )}
                               </div>
@@ -742,22 +788,28 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                           )}
 
                           <div className="p-4 sm:p-5 space-y-3 relative">
-                            {isSaved && <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />}
-                            
+                            {isSaved && (
+                              <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />
+                            )}
+
                             {Array.from({ length: exercise.target_sets }).map((_, setIndex) => {
                               const isFirstSet = setIndex === 0
                               const isSetUnlocked = isFirstSet || !!unlockedSets[exercise.id]?.[setIndex]
-                              const repsUnlocked = isFirstSet ? !!unlockedReps[exercise.id]?.[setIndex] : isSetUnlocked
+                              const repsUnlocked = isFirstSet
+                                ? !!unlockedReps[exercise.id]?.[setIndex]
+                                : isSetUnlocked
                               const isEditActive = isFirstSet ? repsUnlocked : isSetUnlocked
 
                               return (
-                                <div key={setIndex} className="flex flex-col gap-1.5 p-3 bg-surface/50 rounded-xl border border-border/30">
-                                  
+                                <div
+                                  key={setIndex}
+                                  className="flex flex-col gap-1.5 p-3 bg-surface/50 rounded-xl border border-border/30"
+                                >
                                   <div className="flex items-center gap-2 sm:gap-3">
                                     <div className="w-8 text-xs font-bold text-text-secondary/70 text-center shrink-0">
                                       {setIndex + 1}º
                                     </div>
-                                    
+
                                     <input
                                       type="number"
                                       placeholder="Kg"
@@ -769,7 +821,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                       className="workout-input flex-1 w-0 px-3 py-2.5 bg-background border border-border rounded-lg text-text-primary focus:border-accent outline-none text-center text-sm font-bold disabled:opacity-50 transition-colors"
                                     />
                                     <span className="text-text-secondary/30 text-xs">✕</span>
-                                    
+
                                     <input
                                       type="number"
                                       placeholder="Reps"
@@ -811,26 +863,32 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
 
                                   {isDuoMode && (
                                     <div className="flex items-center gap-2 sm:gap-3 mt-1.5 border-t border-border/30 pt-3">
-                                      <div className="w-8 flex justify-center shrink-0"><Users className="w-4 h-4 text-accent/70" /></div>
-                                      
+                                      <div className="w-8 flex justify-center shrink-0">
+                                        <Users className="w-4 h-4 text-accent/70" />
+                                      </div>
+
                                       <input
                                         type="number"
                                         placeholder="Kg (Dupla)"
                                         disabled={isSaved || !isSetUnlocked}
                                         value={logs[exercise.id]?.[setIndex]?.partnerWeight || ''}
-                                        onChange={(e) => updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)}
+                                        onChange={(e) =>
+                                          updateLog(exercise.id, setIndex, 'partnerWeight', e.target.value)
+                                        }
                                         onBlur={() => handleBlurSet(exercise.id, setIndex, true)}
                                         onKeyDown={handleKeyDown}
                                         className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
                                       />
                                       <span className="text-accent/30 text-xs">✕</span>
-                                      
+
                                       <input
                                         type="number"
                                         placeholder="Reps (Dupla)"
                                         disabled={isSaved || !repsUnlocked}
                                         value={logs[exercise.id]?.[setIndex]?.partnerReps || ''}
-                                        onChange={(e) => updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)}
+                                        onChange={(e) =>
+                                          updateLog(exercise.id, setIndex, 'partnerReps', e.target.value)
+                                        }
                                         onBlur={() => handleBlurSet(exercise.id, setIndex, true)}
                                         onKeyDown={handleKeyDown}
                                         className="workout-input flex-1 w-0 px-3 py-2.5 bg-accent/5 border border-accent/20 rounded-lg text-accent focus:border-accent outline-none text-center text-sm font-bold placeholder-accent/30 disabled:opacity-50 transition-colors"
@@ -848,7 +906,7 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                             {isSaved ? (
                               <button
                                 onClick={() => {
-                                  setSavedExercises(prev => ({ ...prev, [exercise.id]: false }))
+                                  setSavedExercises((prev) => ({ ...prev, [exercise.id]: false }))
                                 }}
                                 className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
                               >
@@ -860,7 +918,13 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                                 disabled={isSaving}
                                 className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
                               >
-                                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Save className="w-4 h-4" /> Salvar Séries</>}
+                                {isSaving ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <>
+                                    <Save className="w-4 h-4" /> Salvar Séries
+                                  </>
+                                )}
                               </button>
                             )}
                           </div>
@@ -878,16 +942,18 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                   className="p-4 sm:p-5 flex items-center justify-between cursor-pointer select-none hover:bg-surface-hover/40 transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-xl border transition-colors ${hasCardio ? 'bg-accent/15 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'}`}>
+                    <div
+                      className={`p-2.5 rounded-xl border transition-colors ${
+                        hasCardio
+                          ? 'bg-accent/15 border-accent/30 text-accent'
+                          : 'bg-surface border border-border text-text-secondary'
+                      }`}
+                    >
                       <HeartPulse className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-heading font-bold text-base text-text-primary">
-                        Adicionar Cardio?
-                      </h3>
-                      <p className="text-xs text-text-secondary">
-                        Opcional • Registre o cardio feito hoje
-                      </p>
+                      <h3 className="font-heading font-bold text-base text-text-primary">Adicionar Cardio?</h3>
+                      <p className="text-xs text-text-secondary">Opcional • Registre o cardio feito hoje</p>
                     </div>
                   </div>
 
@@ -897,9 +963,15 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                       e.stopPropagation()
                       setHasCardio(!hasCardio)
                     }}
-                    className={`w-12 h-6 rounded-full p-0.5 transition-colors duration-300 shrink-0 ${hasCardio ? 'bg-accent' : 'bg-surface border border-border'}`}
+                    className={`w-12 h-6 rounded-full p-0.5 transition-colors duration-300 shrink-0 ${
+                      hasCardio ? 'bg-accent' : 'bg-surface border border-border'
+                    }`}
                   >
-                    <div className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-sm ${hasCardio ? 'translate-x-6' : 'translate-x-0'}`} />
+                    <div
+                      className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-sm ${
+                        hasCardio ? 'translate-x-6' : 'translate-x-0'
+                      }`}
+                    />
                   </button>
                 </div>
 
@@ -954,7 +1026,13 @@ export default function WorkoutExecutionPage({ params }: { params: Promise<{ id:
                   disabled={saving}
                   className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl flex justify-center items-center gap-3 hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
                 >
-                  {saving ? <Loader2 className="w-6 h-6 animate-spin" /> : <><CheckCircle className="w-6 h-6" /> Finalizar Treino</>}
+                  {saving ? (
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                  ) : (
+                    <>
+                      <CheckCircle className="w-6 h-6" /> Finalizar Treino
+                    </>
+                  )}
                 </button>
               </div>
             </div>

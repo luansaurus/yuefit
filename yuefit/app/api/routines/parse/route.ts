@@ -1,16 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { extractText } from 'unpdf'
-
-const VALID_TECHNIQUES = [
-  'Padrão',
-  'Até a falha',
-  'Drop Set',
-  'Rest-Pause',
-  'Pirâmide',
-  'Bi-set',
-]
+import { createClient } from '@/lib/supabase/server'
+import { TECHNIQUES } from '@/lib/constants'
 
 const MAX_FILE_SIZE_MB = 10
 
@@ -26,7 +17,7 @@ const SYSTEM_PROMPT = `Você é um especialista em musculação. Extraia a ficha
           "name": "string (nome limpo do exercício em português)",
           "sets": "string (apenas o número de séries, ex: '4'; padrão '3')",
           "reps": "string (ex: '10-12', '15'; padrão '10-12')",
-          "technique": "string (DEVE ser exatamente uma destas: ${VALID_TECHNIQUES.join(', ')}; use 'Padrão' se não houver)",
+          "technique": "string (DEVE ser exatamente uma destas: ${TECHNIQUES.join(', ')}; use 'Padrão' se não houver)",
           "notes": "string (observações extras, cadência, isometria ou descanso; '' se não houver)"
         }
       ]
@@ -42,12 +33,7 @@ Regras importantes:
 export async function POST(request: Request) {
   try {
     // 1. Garante que apenas usuários logados usem a API
-    const cookieStore = await cookies()
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { getAll: () => cookieStore.getAll() } }
-    )
+    const supabase = await createClient()
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
@@ -189,7 +175,7 @@ export async function POST(request: Request) {
         name: ex.name || '',
         sets: String(parseInt(ex.sets, 10) || 3),
         reps: String(ex.reps || '10-12'),
-        technique: VALID_TECHNIQUES.includes(ex.technique) ? ex.technique : 'Padrão',
+        technique: (TECHNIQUES as readonly string[]).includes(ex.technique) ? ex.technique : 'Padrão',
         notes: ex.notes || '',
       })),
     }))

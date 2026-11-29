@@ -1,8 +1,7 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import Link from 'next/link'
 import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame, Sparkles } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
 import Header from '@/components/Header'
 import WorkoutCalendar from '@/components/WorkoutCalendar'
 import LandingPage from '@/components/LandingPage'
@@ -11,12 +10,7 @@ export const instant = false
 
 export default async function Dashboard() {
   await connection()
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll() { return cookieStore.getAll() } } }
-  )
+  const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
