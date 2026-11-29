@@ -1,30 +1,26 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { createClient } from '@/lib/supabase/server'
+import { getUserProfile } from '@/lib/data/users'
+import { WEEK_DAYS } from '@/lib/constants'
 import Header from '@/components/Header'
 import RoutineActions from '@/components/RoutineActions'
 import { Plus, FolderOpen, Calendar, ChevronDown, AlignLeft } from 'lucide-react'
 
 export const instant = false
 
-const DAYS_MAP = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const SHORT_DAYS_MAP = WEEK_DAYS.map((d) => d.slice(0, 3))
 
 export default async function RoutinesManagementPage() {
   await connection()
 
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll() { return cookieStore.getAll() } } }
-  )
+  const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  const { data: userData } = await supabase.from('users').select('partner_id').eq('id', user.id).single()
+  const profile = await getUserProfile(supabase, user.id)
 
   let query = supabase
     .from('routines')
@@ -49,8 +45,8 @@ export default async function RoutinesManagementPage() {
     `)
     .order('created_at', { ascending: false })
 
-  if (userData?.partner_id) {
-    query = query.or(`user_id.eq.${user.id},user_id.eq.${userData.partner_id}`)
+  if (profile.partnerId) {
+    query = query.or(`user_id.eq.${user.id},user_id.eq.${profile.partnerId}`)
   } else {
     query = query.eq('user_id', user.id)
   }
@@ -103,7 +99,7 @@ export default async function RoutinesManagementPage() {
                         <div>
                           <h2 className="text-2xl font-heading font-bold text-text-primary">{routine.name}</h2>
                           <p className="text-xs text-text-secondary mt-1 font-medium">
-                            Criada em {new Date(routine.created_at).toLocaleDateString('pt-BR')}
+                            Criada em {routine.created_at ? new Date(routine.created_at).toLocaleDateString('pt-BR') : '—'}
                           </p>
                         </div>
                       </div>
@@ -121,7 +117,7 @@ export default async function RoutinesManagementPage() {
                                 <span className="text-xs text-text-secondary flex items-center gap-1 mt-1.5">
                                   <Calendar className="w-3 h-3" />
                                   {workout.target_days && workout.target_days.length > 0 
-                                    ? workout.target_days.map((d: number) => DAYS_MAP[d]).join(', ') 
+                                    ? workout.target_days.map((d: number) => SHORT_DAYS_MAP[d]).join(', ') 
                                     : 'Livre'}
                                 </span>
                               </div>

@@ -2,6 +2,9 @@ import { connection } from 'next/server'
 import Link from 'next/link'
 import { Play, Plus, Activity, Dumbbell, ArrowRight, Flame, Sparkles } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { getUserProfile } from '@/lib/data/users'
+import { getActiveRoutine } from '@/lib/data/routines'
+import { getCompletedSessions, getOngoingSession } from '@/lib/data/sessions'
 import Header from '@/components/Header'
 import WorkoutCalendar from '@/components/WorkoutCalendar'
 import LandingPage from '@/components/LandingPage'
@@ -17,37 +20,14 @@ export default async function Dashboard() {
     return <LandingPage />
   }
 
-  // 1. Busca dados do usuário E do Parceiro
-  const { data: userData } = await supabase.from('users').select('name, partner_id').eq('id', user.id).single()
-  const userName = userData?.name || user.user_metadata?.name || 'Atleta'
+  const profile = await getUserProfile(supabase, user.id)
+  const userName = profile.name || user.user_metadata?.name || 'Atleta'
   const firstName = userName.split(' ')[0]
-  const partnerId = userData?.partner_id
+  const partnerId = profile.partnerId
 
-  const { data: latestRoutine } = await supabase
-    .from('routines')
-    .select('id, name, workouts(count)')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .single()
+  const latestRoutine = await getActiveRoutine(supabase, user.id, partnerId)
 
-  // 2. Busca UNIFICADA (Traz os seus treinos e os iniciados pela dupla)
-  const orQuery = partnerId ? `user_id.eq.${user.id},user_id.eq.${partnerId}` : `user_id.eq.${user.id}`
-  
-  const { data: allRawSessions } = await supabase
-    .from('workout_sessions')
-    .select(`
-      id, user_id, custom_name, started_at, completed_at,
-      workouts ( name ),
-      workout_logs ( id, is_partner )
-    `)
-    .or(orQuery)
-    .not('completed_at', 'is', null)
-    .order('completed_at', { ascending: false })
-
-  // 3. Filtra e injeta o custom_name no fallback de workouts para o WorkoutCalendar exibir certinho
-  const validSessions = (allRawSessions?.filter(s => 
-    s.user_id === user.id || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
-  ) || []).map((s: any) => ({
+  const validSessions = (await getCompletedSessions(supabase, user.id, partnerId)).map((s: any) => ({
     ...s,
     workouts: s.workouts || (s.custom_name ? { name: s.custom_name } : null),
   }))
@@ -55,13 +35,7 @@ export default async function Dashboard() {
   const sessionsCount = validSessions.length
   const recentSessions = validSessions.slice(0, 50)
 
-  const { data: ongoingSession } = await supabase
-    .from('workout_sessions')
-    .select('workout_id')
-    .eq('user_id', user.id)
-    .not('workout_id', 'is', null)
-    .is('completed_at', null)
-    .maybeSingle()
+  const ongoingSession = await getOngoingSession(supabase, user.id)
 
   const hasOngoingWorkout = !!ongoingSession
   const targetHref = hasOngoingWorkout ? `/workout/${ongoingSession.workout_id}` : '/workout/start'
@@ -130,7 +104,7 @@ export default async function Dashboard() {
                     </div>
                     <div>
                       <p className="text-3xl font-heading font-bold text-text-primary">
-                        {Array.isArray(latestRoutine.workouts) ? latestRoutine.workouts[0]?.count : 0}
+                        {latestRoutine.workouts?.length || 0}
                       </p>
                       <p className="text-[10px] text-text-secondary font-bold uppercase tracking-widest mt-1">Treinos na Ficha</p>
                     </div>
