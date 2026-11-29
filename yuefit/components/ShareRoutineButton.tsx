@@ -2,28 +2,11 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { createBrowserClient } from '@supabase/ssr'
-import { toPng } from 'html-to-image'
-import { Share2, Download, Printer, Moon, X, Loader2, Dumbbell } from 'lucide-react'
+import { Share2, Download, Printer, Moon, X, Loader2 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { exportElementToPng, downloadDataUrl, shareOrDownloadPng } from '@/lib/shareImage'
 import DumbbellLoader from '@/components/DumbbellLoader'
-
-const DAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-
-type RoutineDetails = {
-  name: string
-  workouts: {
-    id: string
-    name: string
-    target_days: number[]
-    exercises: {
-      name: string
-      target_sets: number
-      target_reps: string
-      technique: string | null
-      notes: string | null
-    }[]
-  }[]
-}
+import RoutineShareCard, { type RoutineShareDetails } from '@/components/share/RoutineShareCard'
 
 export default function ShareRoutineButton({ routineId }: { routineId: string }) {
   const [showModal, setShowModal] = useState(false)
@@ -31,18 +14,14 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [printMode, setPrintMode] = useState(false)
-  const [routine, setRoutine] = useState<RoutineDetails | null>(null)
+  const [routine, setRoutine] = useState<RoutineShareDetails | null>(null)
 
   const cardRef = useRef<HTMLDivElement>(null)
+  const supabase = createClient()
 
   useEffect(() => {
     setMounted(true)
   }, [])
-
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
 
   const handleOpen = async () => {
     setShowModal(true)
@@ -66,7 +45,10 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
 
     if (!error && data) {
       const sortedWorkouts = (data.workouts || [])
-        .sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+        .sort(
+          (a: any, b: any) =>
+            new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+        )
         .map((w: any) => ({
           id: w.id,
           name: w.name,
@@ -87,14 +69,12 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
     setLoading(false)
   }
 
-  const generatePngDataUrl = async () => {
-    if (!cardRef.current) return null
-    return await toPng(cardRef.current, {
+  const generatePngDataUrl = () =>
+    exportElementToPng(cardRef.current, {
       cacheBust: true,
-      pixelRatio: 2, // Alta resolução para leitura e impressão
+      pixelRatio: 2,
       backgroundColor: printMode ? '#ffffff' : '#09090b',
     })
-  }
 
   const handleDownload = async () => {
     if (!routine) return
@@ -103,12 +83,9 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
       const dataUrl = await generatePngDataUrl()
       if (!dataUrl) return
 
-      const link = document.createElement('a')
       const safeName = routine.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-')
-      link.download = `ficha-${safeName}${printMode ? '-impressao' : ''}.png`
-      link.href = dataUrl
-      link.click()
-    } catch (err) {
+      await downloadDataUrl(dataUrl, `ficha-${safeName}${printMode ? '-impressao' : ''}.png`)
+    } catch {
       alert('Não foi possível gerar a imagem.')
     } finally {
       setExporting(false)
@@ -122,21 +99,13 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
       const dataUrl = await generatePngDataUrl()
       if (!dataUrl) return
 
-      const res = await fetch(dataUrl)
-      const blob = await res.blob()
-      const file = new File([blob], `ficha-${routine.name}.png`, { type: 'image/png' })
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: `Ficha: ${routine.name}`,
-          text: `Confira minha ficha de treino: ${routine.name}`,
-          files: [file],
-        })
-      } else {
-        // Fallback: se o navegador (ex: PC) não suportar share de arquivo, faz download
-        await handleDownload()
-      }
-    } catch (err) {
+      await shareOrDownloadPng({
+        dataUrl,
+        filename: `ficha-${routine.name}.png`,
+        title: `Ficha: ${routine.name}`,
+        text: `Confira minha ficha de treino: ${routine.name}`,
+      })
+    } catch {
       // Usuário cancelou o compartilhamento nativo
     } finally {
       setExporting(false)
@@ -193,137 +162,7 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
           {loading ? (
             <DumbbellLoader text="Montando ficha..." />
           ) : routine ? (
-            <div
-              ref={cardRef}
-              className={`p-6 rounded-2xl border transition-colors ${
-                printMode
-                  ? 'bg-white text-zinc-900 border-zinc-300'
-                  : 'bg-[#09090b] text-zinc-100 border-zinc-800'
-              }`}
-            >
-              {/* Cabeçalho da Ficha na Imagem */}
-              <div
-                className={`pb-4 mb-5 border-b flex items-center justify-between ${
-                  printMode ? 'border-zinc-300' : 'border-zinc-800'
-                }`}
-              >
-                <div>
-                  <p
-                    className={`text-[10px] font-bold uppercase tracking-[0.2em] mb-1 ${
-                      printMode ? 'text-zinc-500' : 'text-accent'
-                    }`}
-                  >
-                    YueFit • Ficha de Treino
-                  </p>
-                  <h2 className="text-2xl font-heading font-extrabold leading-tight">
-                    {routine.name}
-                  </h2>
-                </div>
-                <Dumbbell
-                  className={`w-8 h-8 shrink-0 ${printMode ? 'text-zinc-800' : 'text-accent'}`}
-                />
-              </div>
-
-              {/* Lista de Treinos (A, B, C...) */}
-              <div className="space-y-6">
-                {routine.workouts.map((w) => (
-                  <div key={w.id} className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3
-                        className={`text-base font-heading font-bold uppercase tracking-wide ${
-                          printMode ? 'text-zinc-900' : 'text-accent'
-                        }`}
-                      >
-                        {w.name}
-                      </h3>
-                      {w.target_days.length > 0 && (
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
-                            printMode
-                              ? 'bg-zinc-100 text-zinc-700 border-zinc-300'
-                              : 'bg-zinc-900 text-zinc-400 border-zinc-800'
-                          }`}
-                        >
-                          {w.target_days.map((d) => DAY_LABELS[d]).join(' • ')}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Tabela de Exercícios */}
-                    <div
-                      className={`rounded-xl border overflow-hidden ${
-                        printMode ? 'border-zinc-300' : 'border-zinc-800'
-                      }`}
-                    >
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr
-                            className={
-                              printMode
-                                ? 'bg-zinc-100 text-zinc-600 border-b border-zinc-300'
-                                : 'bg-zinc-900/80 text-zinc-400 border-b border-zinc-800'
-                            }
-                          >
-                            <th className="py-2 px-3 font-bold uppercase tracking-wider">Exercício</th>
-                            <th className="py-2 px-3 font-bold uppercase tracking-wider text-center w-24">
-                              Séries
-                            </th>
-                            {printMode && (
-                              <th className="py-2 px-3 font-bold uppercase tracking-wider text-center w-28 border-l border-zinc-300">
-                                Carga (Kg)
-                              </th>
-                            )}
-                          </tr>
-                        </thead>
-                        <tbody
-                          className={`divide-y ${
-                            printMode ? 'divide-zinc-200' : 'divide-zinc-800/80'
-                          }`}
-                        >
-                          {w.exercises.map((ex, idx) => (
-                            <tr key={idx}>
-                              <td className="py-2.5 px-3">
-                                <div className="font-bold text-sm leading-snug">
-                                  {ex.name}
-                                  {ex.technique && (
-                                    <span
-                                      className={`ml-2 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                                        printMode
-                                          ? 'bg-zinc-100 text-zinc-700 border-zinc-300'
-                                          : 'bg-accent/10 text-accent border-accent/20'
-                                      }`}
-                                    >
-                                      {ex.technique}
-                                    </span>
-                                  )}
-                                </div>
-                                {ex.notes && (
-                                  <p
-                                    className={`text-[11px] italic mt-0.5 ${
-                                      printMode ? 'text-zinc-500' : 'text-zinc-400'
-                                    }`}
-                                  >
-                                    {ex.notes}
-                                  </p>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold whitespace-nowrap">
-                                {ex.target_sets}x {ex.target_reps}
-                              </td>
-                              {printMode && (
-                                <td className="py-2.5 px-3 border-l border-zinc-300">
-                                  <div className="h-4 border-b border-dashed border-zinc-400 w-full" />
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <RoutineShareCard cardRef={cardRef} routine={routine} printMode={printMode} />
           ) : (
             <p className="text-center text-sm text-text-secondary py-10">
               Não foi possível carregar os dados da ficha.

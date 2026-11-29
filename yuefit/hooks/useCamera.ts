@@ -2,9 +2,12 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 
-export function useCamera(enabled: boolean = true) {
+export function useCamera(
+  enabled: boolean = true,
+  initialFacingMode: 'environment' | 'user' = 'environment'
+) {
   const [cameraActive, setCameraActive] = useState(false)
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>(initialFacingMode)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
 
@@ -17,7 +20,7 @@ export function useCamera(enabled: boolean = true) {
     async function initCamera() {
       setCameraError(null)
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError('Seu navegador não suporta acesso direto à câmera. Use "Arquivo / PDF".')
+        setCameraError('Seu navegador não suporta acesso direto à câmera.')
         setCameraActive(false)
         return
       }
@@ -107,6 +110,30 @@ export function useCamera(enabled: boolean = true) {
     []
   )
 
+  const captureDataUrl = useCallback(
+    (quality: number = 0.9): string | null => {
+      const video = videoRef.current
+      if (!video || !video.videoWidth) return null
+
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return null
+
+      if (facingMode === 'user') {
+        ctx.translate(canvas.width, 0)
+        ctx.scale(-1, 1)
+      }
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      setCameraActive(false)
+      return canvas.toDataURL('image/jpeg', quality)
+    },
+    [facingMode]
+  )
+
   return {
     cameraActive,
     facingMode,
@@ -116,5 +143,6 @@ export function useCamera(enabled: boolean = true) {
     closeCamera,
     toggleFacingMode,
     capturePhoto,
+    captureDataUrl,
   }
 }
