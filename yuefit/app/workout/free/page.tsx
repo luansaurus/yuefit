@@ -148,54 +148,71 @@ export default function FreeWorkoutPage() {
 
       if (sessionError || !session) throw sessionError || new Error('Erro ao criar sessão')
 
-      // 2. Salva os exercícios preenchidos e suas séries
+      // 2. Garante todos os exercícios em 1 chamada RPC
       const validExercises = exercises.filter((ex) => ex.name.trim() !== '')
 
-      for (const ex of validExercises) {
-        let exerciseId = dbExercises.find(
-          (d) => d.name.toLowerCase() === ex.name.trim().toLowerCase()
-        )?.id
+      if (validExercises.length > 0) {
+        const { data: ensuredExercises, error: ensureError } = await supabase.rpc('ensure_exercises', {
+          p_names: validExercises.map((ex) => ex.name.trim()),
+        })
 
-        if (!exerciseId) {
-          const { data: newEx } = await supabase
-            .from('exercises')
-            .insert({ name: ex.name.trim() })
-            .select('id')
-            .single()
-          exerciseId = newEx?.id
-        }
+        if (ensureError) throw ensureError
 
-        if (!exerciseId) continue
+        const exerciseIdMap = new Map<string, string>()
+        ;(ensuredExercises || []).forEach((row: { exercise_id: string; exercise_name: string }) => {
+          exerciseIdMap.set(row.exercise_name.trim().toLowerCase(), row.exercise_id)
+        })
 
-        for (let i = 0; i < ex.sets.length; i++) {
-          const s = ex.sets[i]
-          await supabase.from('workout_logs').insert({
-            session_id: session.id,
-            exercise_id: exerciseId,
-            set_number: i + 1,
-            weight: parseFloat(s.weight) || 0,
-            reps: parseInt(s.reps, 10) || 0,
-            is_partner: false,
-          })
+        // 3. Monta todas as séries em um único array e faz 1 insert em lote
+        const logRows: {
+          session_id: string
+          exercise_id: string
+          set_number: number
+          weight: number
+          reps: number
+          is_partner: boolean
+        }[] = []
 
-          if (isDuoMode) {
-            await supabase.from('workout_logs').insert({
+        for (const ex of validExercises) {
+          const exerciseId = exerciseIdMap.get(ex.name.trim().toLowerCase())
+          if (!exerciseId) continue
+
+          for (let i = 0; i < ex.sets.length; i++) {
+            const s = ex.sets[i]
+            logRows.push({
               session_id: session.id,
               exercise_id: exerciseId,
               set_number: i + 1,
-              weight: parseFloat(s.partnerWeight) || 0,
-              reps: parseInt(s.partnerReps, 10) || 0,
-              is_partner: true,
+              weight: parseFloat(s.weight) || 0,
+              reps: parseInt(s.reps, 10) || 0,
+              is_partner: false,
             })
+
+            if (isDuoMode) {
+              logRows.push({
+                session_id: session.id,
+                exercise_id: exerciseId,
+                set_number: i + 1,
+                weight: parseFloat(s.partnerWeight) || 0,
+                reps: parseInt(s.partnerReps, 10) || 0,
+                is_partner: true,
+              })
+            }
           }
+        }
+
+        if (logRows.length > 0) {
+          const { error: logsError } = await supabase.from('workout_logs').insert(logRows)
+          if (logsError) throw logsError
         }
       }
 
-      setSavingText('Treino pago! Voltando ao início...')
+      setSavingText('Treino salvo! Voltando ao início...')
       router.push('/')
       router.refresh()
     } catch (err: any) {
       alert('Erro ao salvar treino livre: ' + err.message)
+    } finally {
       setSaving(false)
     }
   }
