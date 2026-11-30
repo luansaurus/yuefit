@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { createBrowserClient } from '@supabase/ssr'
 import { Edit2, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 import ShareRoutineButton from '@/components/ShareRoutineButton'

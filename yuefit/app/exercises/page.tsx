@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Search, Trash2, Loader2, Dumbbell } from 'lucide-react'
 import Link from 'next/link'
 import { useToast } from '@/contexts/ToastContext'
@@ -29,15 +28,18 @@ export default function ExercisesCatalogPage() {
 
   const supabase = createClient()
 
-  useEffect(() => {
-    fetchExercises()
-  }, [])
-
   async function fetchExercises() {
     const { data } = await supabase.from('exercises').select('id, name, muscle_group').order('name')
     if (data) setExercises(data)
     setLoading(false)
   }
+
+  
+  useEffect(() => {
+    fetchExercises()
+  }, [])
+
+  
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()

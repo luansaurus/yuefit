@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Trash2, Dumbbell, Users, Clock, CheckCircle, Sparkles } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 import { useToast } from '@/contexts/ToastContext'
