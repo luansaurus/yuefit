@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { Plus, X, Loader2 } from 'lucide-react'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function AddMeasurementButton({ userId }: { userId: string }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -18,6 +19,7 @@ export default function AddMeasurementButton({ userId }: { userId: string }) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 
+  const toast = useToast()
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
@@ -41,7 +43,7 @@ export default function AddMeasurementButton({ userId }: { userId: string }) {
       // Força o Server Component pai (Página de Perfil) a buscar os dados atualizados
       router.refresh() 
     } else {
-      alert('Erro ao guardar medida: ' + error.message)
+      toast.error('Erro ao guardar medida: ' + error.message)
     }
   }
 

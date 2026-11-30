@@ -29,6 +29,7 @@ import SessionShareCard, {
   type ShareMode,
 } from '@/components/share/SessionShareCard'
 import PhotoControls from '@/components/share/PhotoControls'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function ShareSessionButton({
   sessionId,
@@ -47,6 +48,7 @@ export default function ShareSessionButton({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
   const [siteUrl, setSiteUrl] = useState('yuefit.vercel.app')
   const [summary, setSummary] = useState<SessionSummary | null>(null)
+  const toast = useToast()
 
   // Estados de enquadramento (mover + zoom)
   const [photoZoom, setPhotoZoom] = useState(1)
@@ -198,7 +200,7 @@ export default function ShareSessionButton({
       setPhotoSavedFeedback(true)
       setTimeout(() => setPhotoSavedFeedback(false), 3000)
     } catch (err: any) {
-      alert(`Erro ao salvar foto: ${err?.message || 'verifique as permissões do Supabase.'}`)
+      toast.error(`Erro ao salvar foto: ${err?.message || 'verifique as permissões do Supabase.'}`)
     } finally {
       setUploadingPhoto(false)
     }
@@ -216,7 +218,7 @@ export default function ShareSessionButton({
       setPhotoDataUrl(null)
       resetPhotoTransform()
     } catch {
-      alert('Erro ao remover a foto.')
+      toast.error('Erro ao remover a foto.')
     } finally {
       setUploadingPhoto(false)
     }
@@ -291,7 +293,7 @@ export default function ShareSessionButton({
       const suffix = mode === 'card' ? '' : `-${mode}`
       await downloadDataUrl(dataUrl, `yuefit-${safeName}${suffix}.png`)
     } catch {
-      alert('Não foi possível gerar a imagem.')
+      toast.error('Não foi possível gerar a imagem.')
     } finally {
       setExporting(false)
     }

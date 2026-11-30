@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { ExerciseInput, WorkoutInput } from '@/types'
+import { useToast } from '@/contexts/ToastContext'
 
 export type DbExercise = {
   name: string
@@ -14,7 +15,7 @@ export function useRoutineForm(routineId?: string) {
   const router = useRouter()
   const isEditing = !!routineId
   const supabase = createClient()
-
+  const toast = useToast()
   const [fetching, setFetching] = useState(true)
   const [loading, setLoading] = useState(false)
   const [routineName, setRoutineName] = useState('')
@@ -49,7 +50,7 @@ export function useRoutineForm(routineId?: string) {
           .single()
 
         if (error || !data) {
-          alert('Erro ao carregar ficha.')
+          toast.error('Erro ao carregar ficha.')
           router.push('/routines')
           return
         }
@@ -270,7 +271,7 @@ export function useRoutineForm(routineId?: string) {
       router.push('/routines')
       router.refresh()
     } catch (error: any) {
-      alert('Erro ao salvar: ' + error.message)
+      toast.error('Erro ao salvar: ' + error.message)
     } finally {
       setLoading(false)
     }

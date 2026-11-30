@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Search, Trash2, Loader2, Dumbbell } from 'lucide-react'
 import Link from 'next/link'
+import { useToast } from '@/contexts/ToastContext'
 
 type DBExercise = {
   id: string
@@ -17,6 +18,7 @@ export default function ExercisesCatalogPage() {
   const [exercises, setExercises] = useState<DBExercise[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const toast = useToast()
   
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -54,7 +56,7 @@ export default function ExercisesCatalogPage() {
       setIsModalOpen(false)
       fetchExercises()
     } else {
-      alert('Erro ao salvar exercício.')
+      toast.error('Erro ao salvar exercício.')
     }
     setSaving(false)
   }

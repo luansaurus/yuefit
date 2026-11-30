@@ -7,12 +7,14 @@ import { createBrowserClient } from '@supabase/ssr'
 import { Edit2, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 import ShareRoutineButton from '@/components/ShareRoutineButton'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function RoutineActions({ routineId }: { routineId: string }) {
   const router = useRouter()
   const [isDeleting, setIsDeleting] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const toast = useToast()
 
   useEffect(() => {
     setMounted(true)
@@ -29,7 +31,7 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
     const { error } = await supabase.from('routines').delete().eq('id', routineId)
     
     if (error) {
-      alert('Erro ao excluir: ' + error.message)
+      toast.error('Erro ao excluir: ' + error.message)
       setIsDeleting(false)
       setShowModal(false)
     } else {

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { exportElementToPng, downloadDataUrl, shareOrDownloadPng } from '@/lib/shareImage'
 import DumbbellLoader from '@/components/DumbbellLoader'
 import RoutineShareCard, { type RoutineShareDetails } from '@/components/share/RoutineShareCard'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function ShareRoutineButton({ routineId }: { routineId: string }) {
   const [showModal, setShowModal] = useState(false)
@@ -18,7 +19,7 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
 
   const cardRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
-
+  const toast = useToast()
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -86,7 +87,7 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
       const safeName = routine.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-')
       await downloadDataUrl(dataUrl, `ficha-${safeName}${printMode ? '-impressao' : ''}.png`)
     } catch {
-      alert('Não foi possível gerar a imagem.')
+      toast.error('Não foi possível gerar a imagem.')
     } finally {
       setExporting(false)
     }

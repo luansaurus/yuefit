@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Trash2, Dumbbell, Users, Clock, CheckCircle, Sparkles } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
+import { useToast } from '@/contexts/ToastContext'
 
 type FreeSet = {
   id: string
@@ -25,6 +26,7 @@ export default function FreeWorkoutPage() {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [savingText, setSavingText] = useState('')
+  const toast = useToast()
 
   const [customName, setCustomName] = useState('')
   const [durationMin, setDurationMin] = useState('45')
@@ -211,7 +213,7 @@ export default function FreeWorkoutPage() {
       router.push('/')
       router.refresh()
     } catch (err: any) {
-      alert('Erro ao salvar treino livre: ' + err.message)
+      toast.error('Erro ao salvar treino livre: ' + err.message)
     } finally {
       setSaving(false)
     }

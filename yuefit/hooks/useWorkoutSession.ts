@@ -10,6 +10,7 @@ import {
   type ExecutionWorkout,
   type LastLogsByExercise,
 } from '@/lib/data/workoutExecution'
+import { useToast } from '@/contexts/ToastContext'
 
 export type SetLog = {
   weight?: string
@@ -46,6 +47,7 @@ export function useWorkoutSession(workoutId: string) {
   const [savingStatus, setSavingStatus] = useState<string>('')
   const [canceling, setCanceling] = useState(false)
   const [workout, setWorkout] = useState<ExecutionWorkout | null>(null)
+  const toast = useToast()
 
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -278,7 +280,7 @@ export function useWorkoutSession(workoutId: string) {
 
     if (error) {
       console.error('Erro ao salvar séries:', error)
-      alert('Erro ao salvar séries: ' + error.message)
+      toast.error('Erro ao salvar séries: ' + error.message)
       return false
     }
     return true
@@ -414,7 +416,7 @@ export function useWorkoutSession(workoutId: string) {
       router.push('/')
       router.refresh()
     } catch (error: any) {
-      alert('Erro ao finalizar treino: ' + error.message)
+      toast.error('Erro ao finalizar treino: ' + error.message)
     } finally {
       setSaving(false)
     }
