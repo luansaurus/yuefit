@@ -1,58 +1,89 @@
 'use client'
 
 import { useState } from 'react'
-import { Copy, Check, Users } from 'lucide-react'
+import { Check, Copy, Link2, Users } from 'lucide-react'
+import { useToast } from '@/contexts/ToastContext'
 
-export default function InviteCard({ inviteToken, hasPartner }: { inviteToken: string, hasPartner: boolean }) {
+export default function InviteCard({
+  inviteToken,
+  hasPartner,
+}: {
+  inviteToken: string
+  hasPartner: boolean
+}) {
   const [copied, setCopied] = useState(false)
-  const link = `${typeof window !== 'undefined' ? window.location.origin : ''}/invite/${inviteToken}`
+  const toast = useToast()
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(link)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  const handleCopy = async () => {
+    const fullLink = `${window.location.origin}/invite/${inviteToken}`
+    try {
+      await navigator.clipboard.writeText(fullLink)
+      setCopied(true)
+      toast.success('Link de convite copiado!')
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error('Não foi possível copiar o link.')
+    }
   }
 
   if (hasPartner) {
     return (
-      <div className="bg-accent/10 border border-accent/20 p-5 rounded-2xl flex items-center gap-4">
-        <div className="w-12 h-12 bg-accent/20 rounded-full flex items-center justify-center text-accent">
-          <Users className="w-6 h-6" />
+      <div className="rounded-3xl bg-surface border border-secondary/50 p-4 sm:p-5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5 text-accent" />
+          </div>
+          <div>
+            <h3 className="text-sm font-heading font-bold text-text-primary">
+              Dupla Conectada
+            </h3>
+            <p className="text-xs text-text-secondary mt-0.5">
+              Suas fichas e treinos em dupla estão sincronizados.
+            </p>
+          </div>
         </div>
-        <div>
-          <h4 className="font-bold text-text-primary">Dupla Conectada</h4>
-          <p className="text-sm text-text-secondary mt-0.5">Suas fichas estão sincronizadas.</p>
-        </div>
+
+        <span className="px-3 py-1 rounded-full bg-accent/15 text-accent text-[10px] font-bold uppercase tracking-wider shrink-0">
+          Ativo
+        </span>
       </div>
     )
   }
 
   return (
-    <div className="bg-surface border border-border p-5 rounded-2xl space-y-4">
-      <div>
-        <h4 className="font-bold text-text-primary flex items-center gap-2">
-          <Users className="w-4 h-4 text-accent" /> Conectar Dupla
-        </h4>
-        <p className="text-xs text-text-secondary mt-1">
-          Compartilhe este link para unificar as fichas e treinar junto.
-        </p>
+    <div className="rounded-3xl bg-surface border border-border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-start gap-3.5">
+        <div className="w-11 h-11 rounded-2xl bg-secondary/20 text-white flex items-center justify-center shrink-0">
+          <Users className="w-5 h-5 text-accent" />
+        </div>
+        <div>
+          <h3 className="text-sm font-heading font-bold text-text-primary">
+            Conectar Dupla
+          </h3>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Envie seu link para compartilhar fichas e registrar treinos juntos.
+          </p>
+        </div>
       </div>
-      
-      <div className="flex bg-background border border-border rounded-xl p-1">
-        <input 
-          type="text" 
-          readOnly 
-          value={link} 
-          className="flex-1 bg-transparent px-3 text-xs text-text-secondary outline-none truncate"
-        />
-        <button 
-          onClick={handleCopy}
-          className="bg-surface hover:bg-surface-hover transition-colors px-4 py-2 rounded-lg text-text-primary text-sm font-bold flex items-center gap-2 border border-border/50"
-        >
-          {copied ? <Check className="w-4 h-4 text-accent" /> : <Copy className="w-4 h-4" />}
-          {copied ? 'Copiado!' : 'Copiar'}
-        </button>
-      </div>
+
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-secondary hover:bg-secondary-hover text-white text-xs font-bold shrink-0 transition-all cursor-pointer"
+      >
+        {copied ? (
+          <>
+            <Check className="w-3.5 h-3.5 text-accent" />
+            Link copiado
+          </>
+        ) : (
+          <>
+            <Link2 className="w-3.5 h-3.5 text-accent" />
+            <Copy className="w-3.5 h-3.5" />
+            Copiar convite
+          </>
+        )}
+      </button>
     </div>
   )
 }

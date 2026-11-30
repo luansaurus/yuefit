@@ -1,73 +1,92 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Edit2, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
+import { AlertTriangle, Edit2, Loader2, Trash2 } from 'lucide-react'
 import ShareRoutineButton from '@/components/ShareRoutineButton'
 import { useToast } from '@/contexts/ToastContext'
 import { createClient } from '@/lib/supabase/client'
 
 export default function RoutineActions({ routineId }: { routineId: string }) {
   const router = useRouter()
+  const toast = useToast()
+  const supabase = createClient()
+
   const [isDeleting, setIsDeleting] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const toast = useToast()
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  const supabase = createClient()
+  useEffect(() => {
+    if (!showModal) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isDeleting) setShowModal(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showModal, isDeleting])
 
   const confirmDelete = async () => {
     setIsDeleting(true)
-    
+
     const { error } = await supabase.from('routines').delete().eq('id', routineId)
-    
+
     if (error) {
       toast.error('Erro ao excluir: ' + error.message)
       setIsDeleting(false)
       setShowModal(false)
     } else {
+      toast.success('Ficha excluída com sucesso.')
       setShowModal(false)
       router.refresh()
     }
   }
 
   const modalContent = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-surface border border-border/50 p-6 rounded-3xl max-w-sm w-full shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-        
-        <div className="flex flex-col items-center text-center relative z-10">
-          <div className="w-16 h-16 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mb-4 border border-red-500/20">
-            <AlertTriangle className="w-8 h-8" />
-          </div>
-          
-          <h3 className="text-xl font-heading font-bold text-text-primary mb-2">Excluir Ficha?</h3>
-          <p className="text-sm text-text-secondary mb-8">
-            Esta ação não pode ser desfeita. Todos os treinos e exercícios vinculados a esta ficha serão apagados permanentemente.
-          </p>
-          
-          <div className="flex gap-3 w-full">
-            <button 
-              onClick={() => setShowModal(false)}
-              disabled={isDeleting}
-              className="flex-1 py-3 px-4 bg-background border border-border rounded-xl font-bold text-text-primary hover:bg-surface-hover active:scale-[0.98] transition-all disabled:opacity-50"
-            >
-              Cancelar
-            </button>
-            <button 
-              onClick={confirmDelete}
-              disabled={isDeleting}
-              className="flex-1 py-3 px-4 bg-red-500 text-white rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-red-600 active:scale-[0.98] transition-all shadow-[0_0_15px_rgba(239,68,68,0.3)] disabled:opacity-50"
-            >
-              {isDeleting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sim, excluir'}
-            </button>
-          </div>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-5 bg-black/80 backdrop-blur-sm"
+      onClick={() => !isDeleting && setShowModal(false)}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Excluir ficha"
+    >
+      <div
+        className="bg-surface border border-white/10 p-6 rounded-[2rem] max-w-sm w-full shadow-2xl animate-fade-in-up text-center"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-400 mx-auto mb-4 flex items-center justify-center">
+          <AlertTriangle className="w-6 h-6" />
+        </div>
+
+        <h3 className="text-xl font-heading font-bold text-text-primary mb-2">
+          Excluir Ficha?
+        </h3>
+        <p className="text-xs sm:text-sm text-text-secondary mb-6 leading-relaxed">
+          Esta ação não pode ser desfeita. Todos os treinos e exercícios vinculados a esta ficha serão removidos permanentemente.
+        </p>
+
+        <div className="flex gap-3 w-full">
+          <button
+            type="button"
+            onClick={() => setShowModal(false)}
+            disabled={isDeleting}
+            className="flex-1 py-3 bg-surface-hover border border-border rounded-full font-bold text-xs text-text-primary hover:border-white/20 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={confirmDelete}
+            disabled={isDeleting}
+            className="flex-1 py-3 bg-red-500 text-white rounded-full font-bold text-xs flex justify-center items-center gap-2 hover:bg-red-600 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+          >
+            {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Excluir'}
+          </button>
         </div>
       </div>
     </div>
@@ -75,23 +94,26 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity relative z-10">
-  <ShareRoutineButton routineId={routineId} />
-  <Link 
-    href={`/routines/${routineId}/edit`}
-    className="p-2 text-text-secondary hover:text-accent transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
-    title="Editar Ficha"
-  >
-    <Edit2 className="w-4 h-4" />
-  </Link>
-  <button 
-    onClick={() => setShowModal(true)}
-    className="p-2 text-text-secondary hover:text-red-500 transition-all active:scale-95 bg-background rounded-lg border border-border/50 shadow-sm"
-    title="Excluir Ficha"
-  >
-    <Trash2 className="w-4 h-4" />
-  </button>
-</div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <ShareRoutineButton routineId={routineId} />
+        <Link
+          href={`/routines/${routineId}/edit`}
+          className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-accent hover:border-accent/40 active:scale-95 transition-all"
+          title="Editar Ficha"
+          aria-label="Editar Ficha"
+        >
+          <Edit2 className="w-4 h-4" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 active:scale-95 transition-all cursor-pointer"
+          title="Excluir Ficha"
+          aria-label="Excluir Ficha"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
 
       {showModal && mounted && createPortal(modalContent, document.body)}
     </>

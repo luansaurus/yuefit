@@ -1,11 +1,13 @@
 'use client'
 
+import { useState } from 'react'
 import {
   AlignLeft,
-  CheckCircle,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   History,
+  Layers,
   Loader2,
   Pencil,
   Save,
@@ -59,115 +61,149 @@ export default function ExerciseCard({
   onSaveExercise,
   onEditExercise,
 }: ExerciseCardProps) {
+  const [showAllSets, setShowAllSets] = useState(false)
+
+  const hasMultipleSets = exercise.target_sets > 1
+  const hasUnlockedExtraSets =
+    hasMultipleSets &&
+    Array.from({ length: exercise.target_sets - 1 }, (_, i) => i + 1).some(
+      (idx) => !!unlockedSets?.[idx]
+    )
+
+  const isShowingAllSets = !hasMultipleSets || showAllSets || hasUnlockedExtraSets
+  const visibleSetsCount = isShowingAllSets ? exercise.target_sets : 1
+
   return (
     <div
-      className={`glass rounded-[1.5rem] transition-all duration-300 overflow-hidden flex items-stretch ${
-        isSaved ? 'border-accent/40 opacity-70' : 'border-border'
+      className={`rounded-[1.75rem] bg-surface border transition-all duration-200 overflow-hidden flex items-stretch ${
+        isSaved
+          ? 'border-accent/45'
+          : isExpanded
+            ? 'border-secondary/60'
+            : 'border-border hover:border-white/15'
       }`}
     >
-      <div className="flex flex-col items-center justify-center px-1 sm:px-2 border-r border-border/30 bg-surface-hover/20">
+      {/* Trilho lateral de reordenação */}
+      <div className="flex flex-col items-center justify-center px-1 border-r border-border bg-background/40 shrink-0">
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             onMove('up')
           }}
           disabled={exIndex === 0}
-          className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
+          aria-label="Mover exercício para cima"
+          className="p-1.5 text-text-secondary/50 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/50 transition-all cursor-pointer disabled:cursor-default"
         >
-          <ChevronUp className="w-5 h-5" />
+          <ChevronUp className="w-4 h-4" />
         </button>
 
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             onMove('down')
           }}
           disabled={exIndex === totalExercises - 1}
-          className="p-2 -my-1 text-text-secondary/40 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/40 transition-all"
+          aria-label="Mover exercício para baixo"
+          className="p-1.5 text-text-secondary/50 hover:text-accent active:scale-90 disabled:opacity-20 disabled:hover:text-text-secondary/50 transition-all cursor-pointer disabled:cursor-default"
         >
-          <ChevronDown className="w-5 h-5" />
+          <ChevronDown className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
+        {/* Cabeçalho clicável */}
         <div
           onClick={onToggleExpand}
-          className={`p-4 sm:p-5 flex justify-between items-start gap-4 cursor-pointer select-none transition-colors hover:bg-surface-hover/40 ${
-            isExpanded ? 'bg-surface-hover/20 border-b border-border/30' : ''
+          className={`p-4 flex justify-between items-start gap-3 cursor-pointer select-none transition-colors hover:bg-surface-hover/50 ${
+            isExpanded ? 'bg-surface-hover/40 border-b border-border' : ''
           }`}
         >
-          <div className="flex-1">
-            <span className="text-accent text-[10px] font-bold uppercase tracking-widest block mb-1">
-              Ex {exIndex + 1}
-            </span>
-            <h3
-              className={`text-lg font-heading font-bold leading-tight flex items-center flex-wrap gap-2 ${
-                isSaved ? 'text-accent' : 'text-text-primary'
-              }`}
-            >
-              {exercise.name}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center flex-wrap gap-2 mb-1">
+              <span className="metric-numeral text-[11px] text-accent">
+                {String(exIndex + 1).padStart(2, '0')}
+              </span>
+
               {exercise.technique && (
-                <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-accent/10 text-accent border border-accent/20">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-secondary/25 text-text-primary border border-secondary/40">
                   {exercise.technique}
                 </span>
               )}
+
+              {isSaved && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-accent/15 text-accent">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Salvo
+                </span>
+              )}
+            </div>
+
+            <h3 className="text-base sm:text-lg font-heading font-bold leading-snug text-text-primary">
+              {exercise.name}
             </h3>
 
             {exercise.notes && (
-              <p className="text-text-secondary/80 text-xs mt-2 flex items-start gap-1.5">
-                <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/50" />
-                <span className="italic leading-relaxed">{exercise.notes}</span>
+              <p className="text-text-secondary text-xs mt-1.5 flex items-start gap-1.5">
+                <AlignLeft className="w-3.5 h-3.5 shrink-0 mt-0.5 text-accent/60" />
+                <span className="leading-relaxed">{exercise.notes}</span>
               </p>
             )}
           </div>
 
-          <div className="flex flex-col items-end gap-3 shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="text-text-primary font-bold text-sm bg-surface px-3 py-1.5 rounded-xl border border-border/50 whitespace-nowrap shadow-sm">
-                {exercise.target_sets}x {exercise.target_reps}
-              </span>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="metric-numeral text-xs text-text-primary bg-background px-3 py-1.5 rounded-full border border-border whitespace-nowrap">
+              {exercise.target_sets}x {exercise.target_reps}
+            </span>
 
-            {isSaved && !isExpanded && (
-              <span className="text-[10px] font-bold text-accent uppercase tracking-widest flex items-center gap-1">
-                <CheckCircle className="w-3 h-3" /> Salvo
-              </span>
-            )}
+            <ChevronDown
+              className={`w-4 h-4 text-text-secondary transition-transform duration-200 ${
+                isExpanded ? 'rotate-180 text-accent' : ''
+              }`}
+            />
           </div>
         </div>
 
+        {/* Corpo expandido */}
         {isExpanded && (
           <div>
             {(previousLog?.personal || (isDuoMode && previousLog?.partner)) && (
-              <div className="px-4 sm:px-5 py-3 bg-background border-b border-border/30 flex items-center gap-3">
-                <span className="text-[10px] font-bold text-text-secondary uppercase tracking-widest flex items-center gap-1.5 shrink-0">
-                  <History className="w-3.5 h-3.5" /> Último
+              <div className="px-4 py-2.5 bg-background/70 border-b border-border flex items-center gap-2.5 flex-wrap">
+                <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider flex items-center gap-1 shrink-0">
+                  <History className="w-3.5 h-3.5 text-accent" />
+                  Último
                 </span>
+
                 <div className="flex gap-2 flex-wrap">
                   {previousLog?.personal && (
-                    <span className="text-[10px] font-bold text-text-secondary uppercase tracking-wider bg-surface-hover px-2 py-1 rounded-lg border border-border/50">
-                      Você: {previousLog.personal.weight}kg{' '}
-                      <span className="opacity-50 lowercase">x</span>{' '}
-                      {previousLog.personal.reps}
+                    <span className="text-[11px] font-bold text-text-primary bg-surface px-2.5 py-1 rounded-full border border-border">
+                      Você:{' '}
+                      <span className="metric-numeral text-accent">
+                        {previousLog.personal.weight}kg
+                      </span>{' '}
+                      × {previousLog.personal.reps}
                     </span>
                   )}
                   {isDuoMode && previousLog?.partner && (
-                    <span className="text-[10px] font-bold text-accent/80 uppercase tracking-wider bg-accent/5 px-2 py-1 rounded-lg border border-accent/20">
-                      Dupla: {previousLog.partner.weight}kg{' '}
-                      <span className="opacity-50 lowercase">x</span>{' '}
-                      {previousLog.partner.reps}
+                    <span className="text-[11px] font-bold text-text-primary bg-secondary/20 px-2.5 py-1 rounded-full border border-secondary/40">
+                      Dupla:{' '}
+                      <span className="metric-numeral text-accent">
+                        {previousLog.partner.weight}kg
+                      </span>{' '}
+                      × {previousLog.partner.reps}
                     </span>
                   )}
                 </div>
               </div>
             )}
 
-            <div className="p-4 sm:p-5 space-y-3 relative">
+            <div className="p-4 space-y-2.5 relative">
               {isSaved && (
-                <div className="absolute inset-0 bg-background/50 z-10 pointer-events-none backdrop-blur-[1px]" />
+                <div className="absolute inset-0 bg-background/45 z-10 pointer-events-none backdrop-blur-[1px]" />
               )}
 
-              {Array.from({ length: exercise.target_sets }).map((_, setIndex) => {
+              {Array.from({ length: visibleSetsCount }).map((_, setIndex) => {
                 const isFirstSet = setIndex === 0
                 const isSetUnlocked = isFirstSet || !!unlockedSets?.[setIndex]
                 const repsUnlocked = isFirstSet ? !!unlockedReps?.[setIndex] : isSetUnlocked
@@ -192,27 +228,58 @@ export default function ExerciseCard({
                   />
                 )
               })}
+
+              {hasMultipleSets && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllSets((prev) => !prev)}
+                  disabled={hasUnlockedExtraSets}
+                  className="w-full py-2 px-3 rounded-xl border border-dashed border-border bg-background/40 hover:border-white/20 text-[11px] font-bold text-text-secondary hover:text-text-primary flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-accent" />
+                    {isShowingAllSets
+                      ? `Exibindo todas as ${exercise.target_sets} séries`
+                      : `Aplicado às ${exercise.target_sets} séries`}
+                  </span>
+
+                  {!hasUnlockedExtraSets && (
+                    <span className="text-accent flex items-center gap-1">
+                      {isShowingAllSets ? 'Recolher' : 'Personalizar'}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          isShowingAllSets ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
-            <div className="px-4 sm:px-5 pb-5">
+            <div className="px-4 pb-4">
               {isSaved ? (
                 <button
+                  type="button"
                   onClick={onEditExercise}
-                  className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface-hover border border-border text-text-primary hover:bg-accent/10 hover:border-accent/30"
+                  className="w-full py-3 rounded-full font-bold text-xs flex justify-center items-center gap-2 transition-all active:scale-[0.98] bg-surface-hover border border-border text-text-primary hover:border-accent/50 cursor-pointer"
                 >
-                  <Pencil className="w-4 h-4" /> Editar Séries
+                  <Pencil className="w-3.5 h-3.5 text-accent" />
+                  Editar Séries
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={onSaveExercise}
                   disabled={isSaving}
-                  className="w-full py-3 rounded-xl font-bold text-sm flex justify-center items-center gap-2 transition-all active:scale-[0.98] shadow-sm bg-surface border border-border text-text-primary hover:bg-accent hover:text-[#09090b] hover:border-accent"
+                  className="w-full py-3 rounded-full font-bold text-xs flex justify-center items-center gap-2 transition-all active:scale-[0.98] bg-secondary hover:bg-secondary-hover text-white disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <>
-                      <Save className="w-4 h-4" /> Salvar Séries
+                      <Save className="w-3.5 h-3.5 text-accent" />
+                      Salvar Séries
                     </>
                   )}
                 </button>

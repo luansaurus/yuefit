@@ -1,6 +1,14 @@
 'use client'
 
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 
 type Measurement = {
   date: string
@@ -8,65 +16,86 @@ type Measurement = {
 }
 
 export default function WeightChart({ data }: { data: Measurement[] }) {
-  // Se não tiver dados
   if (!data || data.length === 0) {
     return (
-      <div className="h-full w-full flex items-center justify-center text-text-secondary text-sm">
-        Nenhum dado registrado ainda.
+      <div className="h-full w-full flex flex-col items-center justify-center text-center px-4 rounded-2xl bg-background/40 border border-dashed border-border">
+        <p className="text-sm font-bold text-text-primary">Nenhuma medida registrada</p>
+        <p className="text-xs text-text-secondary mt-1">
+          Adicione seu primeiro registro para acompanhar a evolução.
+        </p>
       </div>
     )
   }
 
-  // Se tiver apenas 1 dado (não forma linha)
   if (data.length === 1) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center text-text-secondary text-sm">
-        <span className="text-2xl font-bold text-accent mb-1">{data[0].weight} kg</span>
-        <span>Apenas uma medida registrada.</span>
-        <span className="text-xs mt-1 opacity-70">Adicione mais uma para gerar a linha de evolução.</span>
+      <div className="h-full w-full flex flex-col items-center justify-center text-center px-4 rounded-2xl bg-background/40 border border-dashed border-border">
+        <span className="metric-numeral text-4xl text-accent mb-1">
+          {data[0].weight} kg
+        </span>
+        <span className="text-xs font-bold text-text-primary">
+          Primeiro registro salvo em {data[0].date}
+        </span>
+        <span className="text-[11px] text-text-secondary mt-1">
+          Adicione mais uma pesagem para gerar o gráfico de evolução.
+        </span>
       </div>
     )
   }
 
-  // Se tiver 2 ou mais, renderiza o gráfico normalmente
   return (
     <div className="h-full w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-          <XAxis 
-            dataKey="date" 
-            stroke="var(--color-text-secondary)" 
-            fontSize={12} 
-            tickLine={false} 
-            axisLine={false} 
+        <AreaChart data={data} margin={{ top: 10, right: 8, left: -18, bottom: 0 }}>
+          <defs>
+            <linearGradient id="weightAccentFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="var(--theme-accent)" stopOpacity={0.32} />
+              <stop offset="95%" stopColor="var(--theme-accent)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+          <XAxis
+            dataKey="date"
+            stroke="#94a3b8"
+            fontSize={11}
+            tickLine={false}
+            axisLine={false}
           />
-          <YAxis 
-            stroke="var(--color-text-secondary)" 
-            fontSize={12} 
-            tickLine={false} 
-            axisLine={false} 
-            domain={['dataMin - 2', 'dataMax + 2']} 
+          <YAxis
+            stroke="#94a3b8"
+            fontSize={11}
+            tickLine={false}
+            axisLine={false}
+            domain={['dataMin - 2', 'dataMax + 2']}
           />
-          <Tooltip 
-            contentStyle={{ 
-              backgroundColor: 'var(--color-surface)', 
-              borderColor: 'var(--color-border)',
-              borderRadius: '8px',
-              color: 'var(--color-text-primary)'
+          <Tooltip
+            contentStyle={{
+              backgroundColor: 'var(--theme-surface)',
+              borderColor: 'rgba(255,255,255,0.12)',
+              borderRadius: '14px',
+              color: '#fafafa',
+              fontSize: '12px',
             }}
-            itemStyle={{ color: 'var(--color-accent)' }}
+            itemStyle={{ color: 'var(--theme-accent)', fontWeight: 700 }}
+            formatter={(value) => [`${value} kg`, 'Peso']}
           />
-          <Line 
-            type="monotone" 
-            dataKey="weight" 
-            name="Peso (kg)"
-            stroke="var(--theme-accent, #a3e635)" 
+          <Area
+            type="monotone"
+            dataKey="weight"
+            name="Peso"
+            stroke="var(--theme-accent)"
             strokeWidth={3}
-            dot={{ fill: 'var(--color-background)', stroke: 'var(--theme-accent, #a3e635)', strokeWidth: 2, r: 4 }}
-            activeDot={{ r: 6, fill: 'var(--theme-accent, #a3e635)' }}
+            fill="url(#weightAccentFill)"
+            dot={{
+              fill: 'var(--theme-bg)',
+              stroke: 'var(--theme-accent)',
+              strokeWidth: 2,
+              r: 4,
+            }}
+            activeDot={{ r: 6, fill: 'var(--theme-accent)' }}
           />
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   )
