@@ -1,16 +1,24 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Home, User, LogOut, Library } from 'lucide-react'
+import { LogOut, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import Logo from './Logo'
 import HelpButton from './HelpButton'
+import FloatingQuickBar from './navigation/FloatingQuickBar'
+import QuickActionSheet from './navigation/QuickActionSheet'
+import WeightModal from './measurements/WeightModal'
+import { NAV_ITEMS, isNavRouteActive } from './navigation/navItems'
 
 export default function Header() {
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
+
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [weightModalOpen, setWeightModalOpen] = useState(false)
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
@@ -18,67 +26,96 @@ export default function Header() {
     router.refresh()
   }
 
+  const handleOpenWeightModal = () => {
+    setMenuOpen(false)
+    setWeightModalOpen(true)
+  }
+
   return (
-    <header className="h-20 border-b border-border/50 bg-background/80 backdrop-blur-xl sticky top-0 z-50 transition-colors">
-      <div className="max-w-3xl mx-auto px-6 h-full flex justify-between items-center">
-        
-        {/* Logo / Brand */}
-        <Link href="/" className="flex items-center gap-2 group">
-          <Logo className="w-9 h-9 group-hover:scale-105 transition-transform duration-300" />
-          <span className="font-heading font-extrabold text-xl tracking-wide hidden sm:block">
-            <span className="text-text-primary">Yue</span>
-            <span className="text-accent">Fit</span>
-          </span>
-        </Link>
-
-        {/* Navegação */}
-        <nav className="flex items-center gap-1 sm:gap-2">
-          <Link 
-            href="/" 
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl flex items-center gap-2 transition-all ${
-              pathname === '/' ? 'bg-accent/10 text-accent' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-            }`}
-            title="Início"
-          >
-            <Home className="w-5 h-5" />
-            <span className="hidden sm:inline text-sm font-bold">Início</span>
-          </Link>
-          
-          <Link 
-            href="/routines" 
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl flex items-center gap-2 transition-all ${
-              pathname.startsWith('/routines') ? 'bg-accent/10 text-accent' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-            }`}
-            title="Rotinas"
-          >
-            <Library className="w-5 h-5" />
-            <span className="hidden sm:inline text-sm font-bold">Rotinas</span>
+    <>
+      <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30 transition-colors">
+        <div className="max-w-3xl mx-auto px-5 sm:px-6 h-full flex justify-between items-center gap-3">
+          {/* Logo / Brand */}
+          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <Logo className="w-8 h-8 sm:w-9 sm:h-9 group-hover:scale-105 transition-transform duration-300" />
+            <span className="font-heading font-bold text-xl sm:text-2xl tracking-[-0.05em] uppercase inline-flex items-baseline leading-none">
+              <span className="text-text-primary">Yue</span>
+              <span className="text-accent">Fit</span>
+            </span>
           </Link>
 
-          <Link 
-            href="/profile" 
-            className={`p-2 sm:px-3 sm:py-2 rounded-xl flex items-center gap-2 transition-all ${
-              pathname === '/profile' ? 'bg-accent/10 text-accent' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-            }`}
-            title="Perfil"
+          {/* Navegação central exclusiva do Desktop */}
+          <nav
+            aria-label="Navegação principal"
+            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-surface/85 border border-border"
           >
-            <User className="w-5 h-5" />
-            <span className="hidden sm:inline text-sm font-bold">Perfil</span>
-          </Link>
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon
+              const active = isNavRouteActive(pathname, item.href, item.exact)
 
-          <div className="w-px h-6 bg-border/50 mx-1"></div>
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-3.5 py-1.5 rounded-full flex items-center gap-2 transition-all duration-200 ${
+                    active
+                      ? 'bg-secondary text-white shadow-sm'
+                      : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${active ? 'text-accent' : ''}`} />
+                  <span className="text-xs font-bold tracking-tight">
+                    {item.label}
+                  </span>
+                </Link>
+              )
+            })}
+          </nav>
 
-          <HelpButton />
+          {/* Ações utilitárias */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent text-[#030407] font-black text-xs shadow-neon hover:brightness-110 active:scale-95 transition-all cursor-pointer mr-1"
+              aria-expanded={menuOpen}
+              aria-label="Abrir ações rápidas"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+              Atalhos
+            </button>
 
-          <button 
-            onClick={handleLogout}
-            className="p-2 rounded-xl text-text-secondary hover:bg-red-500/10 hover:text-red-500 transition-colors"
-            title="Sair"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
-        </nav>
-      </div>
-    </header>
+            <HelpButton />
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="p-2 rounded-full bg-surface/80 border border-border text-text-secondary hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition-colors cursor-pointer"
+              title="Sair"
+              aria-label="Sair"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <QuickActionSheet
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onOpenWeightModal={handleOpenWeightModal}
+      />
+
+      {weightModalOpen && (
+        <WeightModal onClose={() => setWeightModalOpen(false)} />
+      )}
+
+      <FloatingQuickBar
+        menuOpen={menuOpen}
+        onToggleMenu={() => setMenuOpen((prev) => !prev)}
+        onCloseMenu={() => setMenuOpen(false)}
+      />
+    </>
   )
 }
