@@ -3,9 +3,10 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Dumbbell, Save, Trash2, Users, Calendar } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
+import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 type EditableLog = {
   id: string
@@ -22,6 +23,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [savingText, setSavingText] = useState('')
+  const toast = useToast()
 
   const [workoutName, setWorkoutName] = useState('Treino')
   const [startedAt, setStartedAt] = useState('')
@@ -29,10 +31,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
   const [logs, setLogs] = useState<EditableLog[]>([])
   const [deletedLogIds, setDeletedLogIds] = useState<string[]>([])
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   useEffect(() => {
     async function loadSession() {
@@ -62,7 +61,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
       const workoutObj: any = Array.isArray(data.workouts) ? data.workouts[0] : data.workouts
       setWorkoutName(workoutObj?.name || 'Treino Livre')
-      setStartedAt(data.started_at)
+      setStartedAt(data.started_at || '')
       setIsSessionOwner(data.user_id === user.id)
 
       const formattedLogs: EditableLog[] = (data.workout_logs || [])
@@ -130,7 +129,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
       router.push('/history')
       router.refresh()
     } catch (err: any) {
-      alert('Erro ao salvar alterações: ' + err.message)
+      toast.error('Erro ao salvar alterações: ' + err.message)
     } finally {
       setSaving(false)
     }

@@ -1,10 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Mail, Lock, User, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { createClient } from '@/lib/supabase/client'
 
 export default function AuthForm() {
   const router = useRouter()
@@ -25,10 +25,7 @@ export default function AuthForm() {
   // NOVO ESTADO: Controla se a tela deve sumir para dar lugar à mensagem de sucesso
   const [isRedirecting, setIsRedirecting] = useState(false)
 
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const supabase = createClient()
 
   useEffect(() => {
     if (searchParams.get('confirmed') === 'true') {

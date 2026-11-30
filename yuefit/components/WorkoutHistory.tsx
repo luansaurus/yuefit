@@ -1,7 +1,8 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Activity, Dumbbell, TrendingUp, TrendingDown, Minus, ChevronDown, AlignLeft, Pencil, HeartPulse } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { getUserProfile } from '@/lib/data/users'
+import { getCompletedSessions } from '@/lib/data/sessions'
 import DeleteSessionButton from '@/components/DeleteSessionButton'
 import ShareSessionButton from '@/components/ShareSessionButton'
 
@@ -22,37 +23,10 @@ const ProgressionIcon = ({ status }: { status: 'up' | 'down' | 'same' | null }) 
 }
 
 export default async function WorkoutHistory({ userId, limit }: { userId: string, limit?: number }) {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll() { return cookieStore.getAll() } } }
-  )
+  const supabase = await createClient()
 
-  const { data: userData } = await supabase.from('users').select('partner_id').eq('id', userId).single()
-  const partnerId = userData?.partner_id
-  const orQuery = partnerId ? `user_id.eq.${userId},user_id.eq.${partnerId}` : `user_id.eq.${userId}`
-
-  const { data: rawSessions } = await supabase
-    .from('workout_sessions')
-    .select(`
-      id, user_id, custom_name, cardio_type, cardio_minutes, photo_path, started_at, completed_at,
-      workouts ( 
-        name,
-        workout_exercises ( exercise_id, notes )
-      ),
-      workout_logs (
-        id, weight, reps, is_partner, set_number, exercise_id,
-        exercises ( name )
-      )
-    `)
-    .or(orQuery)
-    .not('completed_at', 'is', null)
-    .order('completed_at', { ascending: false })
-
-  const sessions = rawSessions?.filter(s => 
-    s.user_id === userId || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
-  ).slice(0, limit || undefined) || []
+  const profile = await getUserProfile(supabase, userId)
+  const sessions = await getCompletedSessions(supabase, userId, profile.partnerId, limit)
 
   // Gera URLs assinadas em lote para as sessões que possuem foto privada
   const signedUrlsMap: Record<string, string> = {}
@@ -76,7 +50,7 @@ export default async function WorkoutHistory({ userId, limit }: { userId: string
 
   const getPreviousLog = (currentIndex: number, exerciseId: string, setNumber: number, searchingForPartnerLog: boolean) => {
     for (let i = currentIndex + 1; i < sessions.length; i++) {
-      const pastSession = sessions[i]
+      const pastSession: any = sessions[i]
       const match = pastSession.workout_logs.find((log: any) => {
         if (log.exercise_id !== exerciseId || log.set_number !== setNumber) return false
         const isMyLog = pastSession.user_id === userId ? !log.is_partner : log.is_partner

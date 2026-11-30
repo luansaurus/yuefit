@@ -1,13 +1,14 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Play, Calendar, Dumbbell, Users, Activity, AlignLeft, Sparkles } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { getUserProfile } from '@/lib/data/users'
+import { getActiveRoutine } from '@/lib/data/routines'
+import { WEEK_DAYS } from '@/lib/constants'
+import { getTodayInAppTimezone } from '@/lib/date'
 
 export const instant = false
-
-const DAYS_MAP = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
 const WorkoutCard = ({ workout, isToday }: { workout: any, isToday: boolean }) => (
   <Link 
@@ -65,49 +66,17 @@ const WorkoutCard = ({ workout, isToday }: { workout: any, isToday: boolean }) =
 export default async function WorkoutSelectorPage() {
   await connection()
 
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll() { return cookieStore.getAll() } } }
-  )
+  const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
-  const { data: userData } = await supabase.from('users').select('partner_id').eq('id', user.id).single()
+  const profile = await getUserProfile(supabase, user.id)
 
-  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }))
+  const now = getTodayInAppTimezone()
   const todayDayOfWeek = now.getDay() 
 
-  let routineQuery = supabase
-    .from('routines')
-    .select(`
-      id,
-      name,
-      workouts (
-        id,
-        name,
-        target_days,
-        is_duo,
-        workout_exercises (
-          sort_order,
-          notes,
-          technique,
-          exercises (name)
-        )
-      )
-    `)
-    .order('created_at', { ascending: false })
-    .limit(1)
-
-  if (userData?.partner_id) {
-    routineQuery = routineQuery.or(`user_id.eq.${user.id},user_id.eq.${userData.partner_id}`)
-  } else {
-    routineQuery = routineQuery.eq('user_id', user.id)
-  }
-
-  const { data: latestRoutine } = await routineQuery.single()
+  const latestRoutine = await getActiveRoutine(supabase, user.id, profile.partnerId)
 
   if (!latestRoutine) {
     return (
@@ -151,7 +120,7 @@ export default async function WorkoutSelectorPage() {
           <div className="text-center animate-fade-in-up">
             <p className="text-xs font-bold text-accent uppercase tracking-widest mb-2">Ficha Atual</p>
             <h2 className="text-4xl font-heading font-extrabold text-text-primary mb-2">{latestRoutine.name}</h2>
-            <p className="text-sm text-text-secondary">Hoje é {DAYS_MAP[todayDayOfWeek]}. Escolha seu treino.</p>
+            <p className="text-sm text-text-secondary">Hoje é {WEEK_DAYS[todayDayOfWeek]}. Escolha seu treino.</p>
           </div>
 
           <section className="animate-fade-in-up delay-100">

@@ -2,93 +2,34 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { createBrowserClient } from '@supabase/ssr'
-import { toPng } from 'html-to-image'
 import {
   Share2,
   Download,
   X,
   Loader2,
   Flame,
-  Clock,
-  Dumbbell,
-  Layers,
-  Users,
   Sparkles,
   Moon,
   Camera,
   Image as ImageIcon,
-  HeartPulse,
-  RefreshCw,
   SwitchCamera,
-  Trash2,
-  Check,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  Move,
 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import {
+  compressImageToBlob,
+  downloadDataUrl,
+  exportElementToPng,
+  shareOrDownloadPng,
+  urlToDataUrl,
+} from '@/lib/shareImage'
+import { useCamera } from '@/hooks/useCamera'
 import DumbbellLoader from '@/components/DumbbellLoader'
-
-type ShareMode = 'card' | 'sticker' | 'photo'
-
-type SessionSummary = {
-  workoutName: string
-  dateLabel: string
-  durationMin: number
-  totalSets: number
-  totalExercises: number
-  isDuo: boolean
-  cardioType: string | null
-  cardioMinutes: number | null
-}
-
-// Redimensiona e comprime a imagem para ~150KB antes de subir ao Supabase
-async function compressImageToBlob(sourceDataUrl: string, maxDim = 1080): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => {
-      let { width, height } = img
-      if (width > maxDim || height > maxDim) {
-        if (width > height) {
-          height = Math.round((height * maxDim) / width)
-          width = maxDim
-        } else {
-          width = Math.round((width * maxDim) / height)
-          height = maxDim
-        }
-      }
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return reject(new Error('Canvas indisponível'))
-      ctx.drawImage(img, 0, 0, width, height)
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error('Erro ao comprimir'))),
-        'image/jpeg',
-        0.82
-      )
-    }
-    img.onerror = reject
-    img.src = sourceDataUrl
-  })
-}
-
-// Converte a URL assinada do Supabase em base64 para evitar bloqueio de CORS no html-to-image mobile
-async function urlToDataUrl(url: string): Promise<string> {
-  const res = await fetch(url)
-  const blob = await res.blob()
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onloadend = () =>
-      typeof reader.result === 'string'
-        ? resolve(reader.result)
-        : reject(new Error('Falha ao converter imagem'))
-    reader.onerror = reject
-    reader.readAsDataURL(blob)
-  })
-}
+import SessionShareCard, {
+  type SessionSummary,
+  type ShareMode,
+} from '@/components/share/SessionShareCard'
+import PhotoControls from '@/components/share/PhotoControls'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function ShareSessionButton({
   sessionId,
@@ -107,6 +48,7 @@ export default function ShareSessionButton({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
   const [siteUrl, setSiteUrl] = useState('yuefit.vercel.app')
   const [summary, setSummary] = useState<SessionSummary | null>(null)
+  const toast = useToast()
 
   // Estados de enquadramento (mover + zoom)
   const [photoZoom, setPhotoZoom] = useState(1)
@@ -114,74 +56,31 @@ export default function ShareSessionButton({
   const [isDragging, setIsDragging] = useState(false)
   const dragStartRef = useRef({ x: 0, y: 0 })
 
-  // Estados da câmera ao vivo
-  const [cameraActive, setCameraActive] = useState(false)
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user')
-  const [cameraError, setCameraError] = useState<string | null>(null)
-
   const cardRef = useRef<HTMLDivElement>(null)
   const galleryInputRef = useRef<HTMLInputElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const supabase = createClient()
+
+  const {
+    cameraActive,
+    facingMode,
+    cameraError,
+    videoRef,
+    openCamera,
+    closeCamera,
+    toggleFacingMode,
+    captureDataUrl,
+  } = useCamera(showModal && mode === 'photo', 'user')
 
   useEffect(() => {
     setMounted(true)
-    if (typeof window !== 'undefined' && window.location.host && !window.location.host.includes('localhost')) {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.host &&
+      !window.location.host.includes('localhost')
+    ) {
       setSiteUrl(window.location.host)
     }
   }, [])
-
-  // Gerencia abertura e fechamento seguro da câmera
-  useEffect(() => {
-    if (!cameraActive || !showModal || mode !== 'photo') return
-
-    let activeStream: MediaStream | null = null
-    let cancelled = false
-
-    async function initCamera() {
-      setCameraError(null)
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError('Seu navegador não suporta acesso direto à câmera. Use a opção Galeria.')
-        setCameraActive(false)
-        return
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false,
-        })
-
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop())
-          return
-        }
-
-        activeStream = stream
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-        }
-      } catch {
-        if (!cancelled) {
-          setCameraError('Permissão de câmera negada ou câmera indisponível.')
-          setCameraActive(false)
-        }
-      }
-    }
-
-    initCamera()
-
-    return () => {
-      cancelled = true
-      if (activeStream) {
-        activeStream.getTracks().forEach((t) => t.stop())
-      }
-    }
-  }, [cameraActive, facingMode, showModal, mode])
-
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
 
   const resetPhotoTransform = () => {
     setPhotoZoom(1)
@@ -189,7 +88,7 @@ export default function ShareSessionButton({
   }
 
   const handleCloseModal = () => {
-    setCameraActive(false)
+    closeCamera()
     setShowModal(false)
   }
 
@@ -222,8 +121,9 @@ export default function ShareSessionButton({
 
     if (!error && data) {
       const workoutObj: any = Array.isArray(data.workouts) ? data.workouts[0] : data.workouts
-      const diffMs = new Date(data.completed_at).getTime() - new Date(data.started_at).getTime()
-      const durationMin = Math.max(1, Math.floor(diffMs / 60000))
+      const startedMs = data.started_at ? new Date(data.started_at).getTime() : Date.now()
+      const completedMs = data.completed_at ? new Date(data.completed_at).getTime() : startedMs
+      const durationMin = Math.max(1, Math.floor((completedMs - startedMs) / 60000))
 
       const allLogs = data.workout_logs || []
       const hasPartnerLogs = allLogs.some((l: any) => l.is_partner)
@@ -254,7 +154,7 @@ export default function ShareSessionButton({
 
       setSummary({
         workoutName: data.custom_name || workoutObj?.name || 'Treino Livre',
-        dateLabel: new Date(data.started_at).toLocaleDateString('pt-BR', {
+        dateLabel: new Date(startedMs).toLocaleDateString('pt-BR', {
           weekday: 'short',
           day: '2-digit',
           month: 'short',
@@ -300,7 +200,7 @@ export default function ShareSessionButton({
       setPhotoSavedFeedback(true)
       setTimeout(() => setPhotoSavedFeedback(false), 3000)
     } catch (err: any) {
-      alert(`Erro ao salvar foto: ${err?.message || 'verifique as permissões do Supabase.'}`)
+      toast.error(`Erro ao salvar foto: ${err?.message || 'verifique as permissões do Supabase.'}`)
     } finally {
       setUploadingPhoto(false)
     }
@@ -318,32 +218,17 @@ export default function ShareSessionButton({
       setPhotoDataUrl(null)
       resetPhotoTransform()
     } catch {
-      alert('Erro ao remover a foto.')
+      toast.error('Erro ao remover a foto.')
     } finally {
       setUploadingPhoto(false)
     }
   }
 
   const handleCapturePhoto = () => {
-    const video = videoRef.current
-    if (!video || !video.videoWidth) return
-
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    if (facingMode === 'user') {
-      ctx.translate(canvas.width, 0)
-      ctx.scale(-1, 1)
+    const captured = captureDataUrl(0.9)
+    if (captured) {
+      uploadAndSavePhoto(captured)
     }
-
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const captured = canvas.toDataURL('image/jpeg', 0.9)
-    setCameraActive(false)
-    uploadAndSavePhoto(captured)
   }
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -353,7 +238,7 @@ export default function ShareSessionButton({
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setCameraActive(false)
+        closeCamera()
         setMode('photo')
         uploadAndSavePhoto(reader.result)
       }
@@ -361,6 +246,10 @@ export default function ShareSessionButton({
     reader.readAsDataURL(file)
     e.target.value = ''
   }
+
+  const isSticker = mode === 'sticker'
+  const isPhoto = mode === 'photo'
+  const hasPhotoTransform = photoZoom !== 1 || photoPos.x !== 0 || photoPos.y !== 0
 
   // Handlers de arrastar a foto
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -385,17 +274,13 @@ export default function ShareSessionButton({
     setIsDragging(false)
   }
 
-  const generatePng = async () => {
-    if (!cardRef.current) return null
-    const options = {
+  const generatePng = () =>
+    exportElementToPng(cardRef.current, {
       cacheBust: false,
       pixelRatio: 2,
       backgroundColor: mode === 'sticker' ? undefined : '#09090b',
-    }
-    // Primeira passada garante que o Safari/iOS carregue a imagem embutida no SVG
-    await toPng(cardRef.current, options)
-    return await toPng(cardRef.current, options)
-  }
+      doublePass: true,
+    })
 
   const handleDownload = async () => {
     if (!summary) return
@@ -404,23 +289,11 @@ export default function ShareSessionButton({
       const dataUrl = await generatePng()
       if (!dataUrl) return
 
-      const res = await fetch(dataUrl)
-      const blob = await res.blob()
-      const blobUrl = URL.createObjectURL(blob)
-
       const safeName = summary.workoutName.toLowerCase().replace(/[^a-z0-9]+/gi, '-')
       const suffix = mode === 'card' ? '' : `-${mode}`
-
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = `yuefit-${safeName}${suffix}.png`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
+      await downloadDataUrl(dataUrl, `yuefit-${safeName}${suffix}.png`)
     } catch {
-      alert('Não foi possível gerar a imagem.')
+      toast.error('Não foi possível gerar a imagem.')
     } finally {
       setExporting(false)
     }
@@ -433,35 +306,24 @@ export default function ShareSessionButton({
       const dataUrl = await generatePng()
       if (!dataUrl) return
 
-      const res = await fetch(dataUrl)
-      const blob = await res.blob()
-      const file = new File([blob], `yuefit-treino.png`, { type: 'image/png' })
-
       const shareUrl = `https://${siteUrl}`
       const cardioText =
         summary.cardioType && summary.cardioMinutes
           ? ` + ${summary.cardioMinutes}m de ${summary.cardioType}`
           : ''
 
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: `Treino Concluído: ${summary.workoutName}`,
-          text: `Treino pago! ${summary.totalExercises} exercícios e ${summary.totalSets} séries em ${summary.durationMin} min${cardioText}. Registre seus treinos em ${shareUrl}`,
-          files: [file],
-        })
-      } else {
-        await handleDownload()
-      }
+      await shareOrDownloadPng({
+        dataUrl,
+        filename: 'yuefit-treino.png',
+        title: `Treino Concluído: ${summary.workoutName}`,
+        text: `Treino pago! ${summary.totalExercises} exercícios e ${summary.totalSets} séries em ${summary.durationMin} min${cardioText}. Registre seus treinos em ${shareUrl}`,
+      })
     } catch {
       // Cancelado pelo usuário
     } finally {
       setExporting(false)
     }
   }
-
-  const isSticker = mode === 'sticker'
-  const isPhoto = mode === 'photo'
-  const hasPhotoTransform = photoZoom !== 1 || photoPos.x !== 0 || photoPos.y !== 0
 
   const modalContent = (
     <div
@@ -478,7 +340,7 @@ export default function ShareSessionButton({
             <button
               type="button"
               onClick={() => {
-                setCameraActive(false)
+                closeCamera()
                 setMode('card')
               }}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
@@ -492,7 +354,7 @@ export default function ShareSessionButton({
             <button
               type="button"
               onClick={() => {
-                setCameraActive(false)
+                closeCamera()
                 setMode('sticker')
               }}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
@@ -552,7 +414,7 @@ export default function ShareSessionButton({
 
                     <button
                       type="button"
-                      onClick={() => setFacingMode(facingMode === 'user' ? 'environment' : 'user')}
+                      onClick={toggleFacingMode}
                       className="absolute top-3 right-3 p-2.5 rounded-full bg-black/50 backdrop-blur-md text-white border border-white/20 hover:bg-black/70 active:scale-95 transition-all"
                       title="Virar câmera"
                     >
@@ -568,7 +430,7 @@ export default function ShareSessionButton({
                     <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-6">
                       <button
                         type="button"
-                        onClick={() => setCameraActive(false)}
+                        onClick={closeCamera}
                         className="px-3 py-1.5 rounded-xl bg-black/50 backdrop-blur-md text-xs font-bold text-white border border-white/20"
                       >
                         Cancelar
@@ -603,7 +465,7 @@ export default function ShareSessionButton({
                   <div className="flex gap-2.5 pt-2">
                     <button
                       type="button"
-                      onClick={() => setCameraActive(true)}
+                      onClick={openCamera}
                       className="flex-1 py-3 px-3 bg-accent text-[#09090b] rounded-xl font-black text-xs flex items-center justify-center gap-1.5 hover:brightness-110 active:scale-95 transition-all"
                     >
                       <Camera className="w-4 h-4" /> Abrir Câmera
@@ -619,207 +481,32 @@ export default function ShareSessionButton({
                 </div>
               ) : (
                 <>
-                  {/* CARD EXPORTÁVEL */}
-                  <div
-                    ref={cardRef}
+                  <SessionShareCard
+                    cardRef={cardRef}
+                    summary={summary}
+                    mode={mode}
+                    photoDataUrl={photoDataUrl}
+                    photoPos={photoPos}
+                    photoZoom={photoZoom}
+                    isDragging={isDragging}
+                    siteUrl={siteUrl}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
-                    onPointerCancel={handlePointerUp}
-                    className={`w-full rounded-[1.75rem] relative overflow-hidden ${
-                      isPhoto
-                        ? 'aspect-[4/5] p-5 flex flex-col justify-between bg-[#09090b] text-white border-2 border-accent/60 shadow-[0_0_30px_-10px_rgba(var(--theme-accent-rgb),0.5)] touch-none select-none cursor-grab active:cursor-grabbing'
-                        : isSticker
-                          ? 'p-5 bg-transparent text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]'
-                          : 'p-5 bg-[#09090b] text-white border border-zinc-800 shadow-2xl'
-                    }`}
-                  >
-                    {/* Fundo Foto + Degradês */}
-                    {isPhoto && photoDataUrl && (
-                      <>
-                        <img
-                          src={photoDataUrl}
-                          alt="Foto do treino"
-                          draggable={false}
-                          style={{
-                            transform: `translate(${photoPos.x}px, ${photoPos.y}px) scale(${photoZoom})`,
-                          }}
-                          className={`absolute inset-0 w-full h-full object-cover select-none pointer-events-none ${
-                            isDragging ? '' : 'transition-transform duration-75'
-                          }`}
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/15 to-black/90 pointer-events-none" />
-                      </>
-                    )}
+                  />
 
-                    {/* Glow apenas no modo Card */}
-                    {mode === 'card' && (
-                      <div className="absolute -top-16 -right-16 w-44 h-44 bg-accent/20 rounded-full blur-3xl pointer-events-none" />
-                    )}
-
-                    {/* Topo */}
-                    <div className="relative z-10 flex items-center justify-between pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                        <Flame className="w-3.5 h-3.5 fill-current" /> Treino Pago
-                      </span>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                        {summary.dateLabel}
-                      </span>
-                    </div>
-
-                    {/* Bloco Inferior */}
-                    <div className={`relative z-10 flex flex-col gap-3.5 pointer-events-none ${isPhoto ? 'mt-auto' : 'mt-4'}`}>
-                      <div>
-                        <h2 className="text-xl font-heading font-black tracking-tight leading-snug text-white">
-                          {summary.workoutName}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          {summary.isDuo && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-accent/20 text-accent border border-accent/30">
-                              <Users className="w-2.5 h-2.5" /> Em Dupla
-                            </span>
-                          )}
-                          {summary.cardioType && summary.cardioMinutes && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-white/10 text-zinc-100 border border-white/20">
-                              <HeartPulse className="w-2.5 h-2.5 text-accent" /> {summary.cardioType} • {summary.cardioMinutes}m
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* 3 Métricas */}
-                      <div className="grid grid-cols-3 gap-2">
-                        <div
-                          className={`p-2.5 rounded-xl text-center ${
-                            isSticker || isPhoto
-                              ? 'bg-black/50 backdrop-blur-md border border-white/15'
-                              : 'bg-zinc-900/80 border border-zinc-800'
-                          }`}
-                        >
-                          <Clock className="w-3.5 h-3.5 text-accent mx-auto mb-1" />
-                          <p className="text-base font-heading font-black leading-none">{summary.durationMin}m</p>
-                          <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-300 mt-1">
-                            Tempo
-                          </p>
-                        </div>
-
-                        <div
-                          className={`p-2.5 rounded-xl text-center ${
-                            isSticker || isPhoto
-                              ? 'bg-black/50 backdrop-blur-md border border-white/15'
-                              : 'bg-zinc-900/80 border border-zinc-800'
-                          }`}
-                        >
-                          <Dumbbell className="w-3.5 h-3.5 text-accent mx-auto mb-1" />
-                          <p className="text-base font-heading font-black leading-none">{summary.totalExercises}</p>
-                          <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-300 mt-1">
-                            Exercícios
-                          </p>
-                        </div>
-
-                        <div
-                          className={`p-2.5 rounded-xl text-center ${
-                            isSticker || isPhoto
-                              ? 'bg-black/50 backdrop-blur-md border border-white/15'
-                              : 'bg-zinc-900/80 border border-zinc-800'
-                          }`}
-                        >
-                          <Layers className="w-3.5 h-3.5 text-accent mx-auto mb-1" />
-                          <p className="text-base font-heading font-black leading-none">{summary.totalSets}</p>
-                          <p className="text-[9px] font-bold uppercase tracking-wider text-zinc-300 mt-1">
-                            Séries
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Rodapé com Marca + Link */}
-                      <div className="pt-2.5 border-t border-white/15 flex items-center justify-between">
-                        <span className="text-xs font-heading font-black tracking-widest uppercase text-white">
-                          Yue<span className="text-accent">Fit</span>
-                        </span>
-                        <span className="text-[10px] font-bold text-zinc-300 tracking-wide">
-                          {siteUrl}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Controles de Enquadramento + Ações da foto */}
                   {isPhoto && photoDataUrl && (
-                    <div className="w-full space-y-2.5">
-                      {(uploadingPhoto || photoSavedFeedback) && (
-                        <p className="text-[11px] font-bold text-center flex items-center justify-center gap-1.5 text-accent">
-                          {uploadingPhoto ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Salvando foto no registro...
-                            </>
-                          ) : (
-                            <>
-                              <Check className="w-3.5 h-3.5" /> Foto salva no registro privado!
-                            </>
-                          )}
-                        </p>
-                      )}
-
-                      {/* Barra de Zoom + Dica de Arrastar */}
-                      <div className="px-3 py-2 rounded-xl bg-surface border border-border/60 space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] font-bold text-text-secondary">
-                          <span className="flex items-center gap-1">
-                            <Move className="w-3 h-3 text-accent" /> Arraste a foto para enquadrar
-                          </span>
-                          {hasPhotoTransform && (
-                            <button
-                              type="button"
-                              onClick={resetPhotoTransform}
-                              className="flex items-center gap-1 text-accent hover:underline"
-                            >
-                              <RotateCcw className="w-3 h-3" /> Resetar
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <ZoomOut className="w-3.5 h-3.5 text-text-secondary shrink-0" />
-                          <input
-                            type="range"
-                            min="1"
-                            max="2.5"
-                            step="0.05"
-                            value={photoZoom}
-                            onChange={(e) => setPhotoZoom(parseFloat(e.target.value))}
-                            className="w-full accent-[rgb(var(--theme-accent-rgb))] h-1.5 bg-background rounded-lg cursor-pointer"
-                          />
-                          <ZoomIn className="w-3.5 h-3.5 text-text-secondary shrink-0" />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full">
-                        <button
-                          type="button"
-                          onClick={() => setCameraActive(true)}
-                          disabled={uploadingPhoto}
-                          className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" /> Nova Foto
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => galleryInputRef.current?.click()}
-                          disabled={uploadingPhoto}
-                          className="flex-1 py-2 px-3 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5" /> Galeria
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleDeletePhoto}
-                          disabled={uploadingPhoto}
-                          title="Remover foto salva"
-                          className="p-2 rounded-xl bg-surface border border-border/60 text-text-secondary hover:text-red-500 hover:border-red-500/40 transition-colors disabled:opacity-50"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
+                    <PhotoControls
+                      uploadingPhoto={uploadingPhoto}
+                      photoSavedFeedback={photoSavedFeedback}
+                      photoZoom={photoZoom}
+                      hasPhotoTransform={hasPhotoTransform}
+                      onZoomChange={setPhotoZoom}
+                      onResetTransform={resetPhotoTransform}
+                      onOpenCamera={openCamera}
+                      onOpenGallery={() => galleryInputRef.current?.click()}
+                      onDeletePhoto={handleDeletePhoto}
+                    />
                   )}
                 </>
               )}
@@ -834,7 +521,13 @@ export default function ShareSessionButton({
           <button
             type="button"
             onClick={handleDownload}
-            disabled={loading || exporting || uploadingPhoto || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
+            disabled={
+              loading ||
+              exporting ||
+              uploadingPhoto ||
+              !summary ||
+              (isPhoto && (!photoDataUrl || cameraActive))
+            }
             className="flex-1 py-3 px-4 bg-background border border-border rounded-xl font-bold text-sm text-text-primary hover:bg-surface-hover active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
@@ -844,7 +537,13 @@ export default function ShareSessionButton({
           <button
             type="button"
             onClick={handleNativeShare}
-            disabled={loading || exporting || uploadingPhoto || !summary || (isPhoto && (!photoDataUrl || cameraActive))}
+            disabled={
+              loading ||
+              exporting ||
+              uploadingPhoto ||
+              !summary ||
+              (isPhoto && (!photoDataUrl || cameraActive))
+            }
             className="flex-1 py-3 px-4 bg-accent text-[#09090b] rounded-xl font-black text-sm hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-neon disabled:opacity-50"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
