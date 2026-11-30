@@ -12,30 +12,39 @@ export default async function HistoryPage() {
   await connection()
   const supabase = await createClient()
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
 
   return (
-    <div className="min-h-screen pb-24 bg-background relative selection:bg-accent/30 selection:text-accent">
-      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0" />
-      <Header />
+    <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
+      <div className="relative z-10">
+        <Header />
 
-      <main className="max-w-3xl mx-auto px-6 mt-8 relative z-10">
-        <div className="flex items-center gap-4 mb-8">
-          <Link
-            href="/"
-            className="p-2 text-text-secondary hover:text-accent transition-colors bg-surface border border-border/50 rounded-xl shadow-sm"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-heading font-bold text-text-primary">Relatório de Treinos</h1>
-            <p className="text-sm text-text-secondary">Seu histórico completo de desempenho</p>
+        <main className="max-w-xl mx-auto px-5 mt-6 space-y-6">
+          <div className="flex items-center gap-3.5 animate-fade-in-up">
+            <Link
+              href="/"
+              aria-label="Voltar ao início"
+              className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-white/15 active:scale-95 transition-all shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-text-secondary">
+                Desempenho
+              </p>
+              <h1 className="font-display-dramatic text-4xl text-text-primary mt-0.5">
+                Relatório de Treinos
+              </h1>
+            </div>
           </div>
-        </div>
 
-        <WorkoutHistory userId={user.id} />
-      </main>
+          <WorkoutHistory userId={user.id} />
+        </main>
+      </div>
     </div>
   )
 }

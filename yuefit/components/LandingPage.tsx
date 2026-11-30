@@ -158,25 +158,22 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background text-text-primary relative overflow-hidden selection:bg-accent/30 selection:text-accent">
-      {/* Glow de fundo */}
-      <div className="fixed top-[-15%] left-1/2 -translate-x-1/2 w-[700px] h-[360px] bg-accent/10 blur-[130px] rounded-full pointer-events-none z-0" />
-
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/50">
-        <div className="max-w-5xl mx-auto px-5 h-20 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 group">
-            <Logo className="w-9 h-9 group-hover:scale-105 transition-transform duration-300" />
-            <span className="font-heading font-extrabold text-xl tracking-wide">
+      <header className="sticky top-0 z-30 h-18 bg-background/85 backdrop-blur-xl border-b border-border">
+        <div className="max-w-5xl mx-auto px-5 h-full flex items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <Logo className="w-8 h-8 group-hover:scale-105 transition-transform duration-300" />
+            <span className="font-heading font-extrabold text-xl tracking-tight">
               <span className="text-text-primary">Yue</span>
               <span className="text-accent">Fit</span>
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface border border-border/60 text-xs font-bold text-text-secondary hover:text-text-primary hover:border-accent/40 active:scale-95 transition-all"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-border text-xs font-bold text-text-secondary hover:text-text-primary hover:border-white/20 active:scale-95 transition-all cursor-pointer"
               title={lang === 'pt' ? 'Switch to English' : 'Mudar para Português'}
             >
               <Globe className="w-3.5 h-3.5 text-accent" />
@@ -185,13 +182,13 @@ export default function LandingPage() {
 
             <Link
               href="/login"
-              className="px-3 sm:px-4 py-2 text-sm font-bold text-text-secondary hover:text-text-primary transition-colors"
+              className="px-3.5 py-2 text-xs sm:text-sm font-bold text-text-secondary hover:text-text-primary transition-colors"
             >
               {t.login}
             </Link>
             <Link
               href="/login"
-              className="px-3.5 sm:px-4 py-2 bg-accent text-[#09090b] rounded-xl text-sm font-black hover:brightness-110 active:scale-95 transition-all shadow-neon"
+              className="px-4 py-2 bg-accent text-[#030407] rounded-full text-xs sm:text-sm font-black hover:brightness-110 active:scale-95 transition-all shadow-neon"
             >
               {t.ctaHeader}
             </Link>
@@ -201,30 +198,32 @@ export default function LandingPage() {
 
       <main className="relative z-10 max-w-5xl mx-auto px-5">
         {/* Hero */}
-        <section className="pt-16 pb-14 sm:pt-24 sm:pb-20 text-center flex flex-col items-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.18em] bg-accent/10 text-accent border border-accent/20 mb-6">
-            <Flame className="w-3.5 h-3.5 fill-current" /> {t.badge}
+        <section className="pt-14 pb-14 sm:pt-20 sm:pb-20 text-center flex flex-col items-center animate-fade-in-up">
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-[0.16em] bg-secondary text-white mb-6">
+            <Flame className="w-3.5 h-3.5 text-accent fill-current" />
+            {t.badge}
           </span>
 
-          <h1 className="text-4xl sm:text-6xl font-heading font-black tracking-tight leading-[1.08] max-w-3xl">
+          <h1 className="font-display-dramatic text-4xl sm:text-6xl tracking-tight leading-[1.06] max-w-3xl text-text-primary">
             {t.heroTitleStart}
             <span className="text-accent">{t.heroTitleAccent}</span>
           </h1>
 
-          <p className="mt-5 text-base sm:text-lg text-text-secondary max-w-xl leading-relaxed">
+          <p className="mt-5 text-sm sm:text-lg text-text-secondary max-w-xl leading-relaxed">
             {t.heroSubtitle}
           </p>
 
           <div className="mt-8 flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
             <Link
               href="/login"
-              className="w-full sm:w-auto px-8 py-4 bg-accent text-[#09090b] rounded-2xl font-black text-base flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all shadow-neon"
+              className="w-full sm:w-auto px-8 py-4 bg-accent text-[#030407] rounded-full font-black text-sm sm:text-base flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all shadow-neon"
             >
-              {t.heroPrimaryCta} <ArrowRight className="w-5 h-5" />
+              {t.heroPrimaryCta}
+              <ArrowRight className="w-4 h-4 stroke-[2.5]" />
             </Link>
             <a
               href="#recursos"
-              className="w-full sm:w-auto px-8 py-4 bg-surface border border-border/60 text-text-primary rounded-2xl font-bold text-base hover:bg-surface-hover active:scale-[0.98] transition-all"
+              className="w-full sm:w-auto px-8 py-4 bg-surface border border-border text-text-primary rounded-full font-bold text-sm sm:text-base hover:bg-surface-hover hover:border-white/15 active:scale-[0.98] transition-all"
             >
               {t.heroSecondaryCta}
             </a>
@@ -232,46 +231,49 @@ export default function LandingPage() {
 
           {/* Preview visual do Card de Treino */}
           <div className="mt-14 w-full max-w-sm">
-            <div className="bg-[#09090b] border border-border/60 rounded-[2rem] p-5 text-left shadow-2xl relative overflow-hidden">
-              <div className="absolute -top-16 -right-16 w-40 h-40 bg-accent/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="bg-surface border border-secondary/60 rounded-[2rem] p-5 text-left shadow-2xl relative overflow-hidden">
+              <div className="absolute -top-20 -right-20 w-48 h-48 bg-secondary/25 rounded-full blur-3xl pointer-events-none" />
+
               <div className="relative z-10 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                    <Flame className="w-3.5 h-3.5 fill-current" /> {t.previewBadge}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary text-white text-[10px] font-bold uppercase tracking-wider">
+                    <Flame className="w-3 h-3 text-accent fill-current" />
+                    {t.previewBadge}
                   </span>
-                  <span className="text-[11px] font-bold uppercase text-text-secondary">
+                  <span className="text-[11px] font-semibold text-text-secondary">
                     {t.previewDate}
                   </span>
                 </div>
 
                 <div>
-                  <h3 className="text-xl font-heading font-black text-white">
+                  <h3 className="text-xl font-heading font-bold text-text-primary">
                     {t.previewTitle}
                   </h3>
-                  <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-accent/15 text-accent border border-accent/30">
-                    <Users className="w-2.5 h-2.5" /> {t.previewDuo}
+                  <span className="inline-flex items-center gap-1 mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-secondary/25 text-text-primary border border-secondary/40">
+                    <Users className="w-3 h-3 text-accent" />
+                    {t.previewDuo}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="p-3 rounded-xl bg-surface/80 border border-border/50 text-center">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-2xl bg-background/75 border border-border text-center">
                     <Clock className="w-4 h-4 text-accent mx-auto mb-1" />
-                    <p className="text-base font-heading font-black">52m</p>
-                    <p className="text-[9px] font-bold uppercase text-text-secondary">
+                    <p className="metric-numeral text-base text-text-primary">52m</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary mt-0.5">
                       {t.previewTime}
                     </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-surface/80 border border-border/50 text-center">
+                  <div className="p-3 rounded-2xl bg-background/75 border border-border text-center">
                     <Dumbbell className="w-4 h-4 text-accent mx-auto mb-1" />
-                    <p className="text-base font-heading font-black">6</p>
-                    <p className="text-[9px] font-bold uppercase text-text-secondary">
+                    <p className="metric-numeral text-base text-text-primary">6</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary mt-0.5">
                       {t.previewExercises}
                     </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-surface/80 border border-border/50 text-center">
+                  <div className="p-3 rounded-2xl bg-background/75 border border-border text-center">
                     <Layers className="w-4 h-4 text-accent mx-auto mb-1" />
-                    <p className="text-base font-heading font-black">24</p>
-                    <p className="text-[9px] font-bold uppercase text-text-secondary">
+                    <p className="metric-numeral text-base text-text-primary">24</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-text-secondary mt-0.5">
                       {t.previewSets}
                     </p>
                   </div>
@@ -282,12 +284,12 @@ export default function LandingPage() {
         </section>
 
         {/* Grid de Recursos */}
-        <section id="recursos" className="py-14 border-t border-border/40">
+        <section id="recursos" className="py-14 border-t border-border">
           <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-heading font-extrabold">
+            <h2 className="font-display-dramatic text-3xl sm:text-4xl text-text-primary">
               {t.featuresTitle}
             </h2>
-            <p className="text-sm sm:text-base text-text-secondary mt-2">
+            <p className="text-sm sm:text-base text-text-secondary mt-2 max-w-lg mx-auto">
               {t.featuresSubtitle}
             </p>
           </div>
@@ -298,10 +300,10 @@ export default function LandingPage() {
               return (
                 <div
                   key={i}
-                  className="bg-surface/50 border border-border/50 rounded-2xl p-5 hover:border-accent/40 transition-colors"
+                  className="bg-surface border border-border rounded-3xl p-5 hover:border-secondary/60 transition-colors"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-accent/10 border border-accent/20 text-accent flex items-center justify-center mb-4">
-                    <Icon className="w-5 h-5" />
+                  <div className="w-11 h-11 rounded-2xl bg-secondary text-white flex items-center justify-center mb-4">
+                    <Icon className="w-5 h-5 text-accent" />
                   </div>
                   <h3 className="font-heading font-bold text-base text-text-primary mb-1.5">
                     {feat.title}
@@ -317,36 +319,42 @@ export default function LandingPage() {
 
         {/* CTA Final */}
         <section className="py-14">
-          <div className="glass rounded-[2rem] border border-accent/20 p-8 sm:p-12 text-center relative overflow-hidden">
-            <h2 className="text-2xl sm:text-3xl font-heading font-black mb-3">
-              {t.finalTitle}
-            </h2>
-            <p className="text-sm sm:text-base text-text-secondary max-w-md mx-auto mb-6">
-              {t.finalSubtitle}
-            </p>
-            <div className="flex flex-wrap justify-center gap-4 text-xs font-semibold text-text-secondary mb-8">
-              {t.perks.map((perk, idx) => (
-                <span key={idx} className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-accent" /> {perk}
-                </span>
-              ))}
+          <div className="relative rounded-[2rem] bg-surface border border-secondary/60 p-8 sm:p-12 text-center overflow-hidden">
+            <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-secondary/20 blur-3xl pointer-events-none" />
+
+            <div className="relative z-10">
+              <h2 className="font-display-dramatic text-3xl sm:text-4xl text-text-primary mb-3">
+                {t.finalTitle}
+              </h2>
+              <p className="text-sm sm:text-base text-text-secondary max-w-md mx-auto mb-6">
+                {t.finalSubtitle}
+              </p>
+              <div className="flex flex-wrap justify-center gap-4 text-xs font-semibold text-text-secondary mb-8">
+                {t.perks.map((perk, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-accent" />
+                    {perk}
+                  </span>
+                ))}
+              </div>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 px-8 py-4 bg-accent text-[#030407] rounded-full font-black text-sm sm:text-base hover:brightness-110 active:scale-[0.98] transition-all shadow-neon"
+              >
+                {t.finalCta}
+                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+              </Link>
             </div>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 px-8 py-4 bg-accent text-[#09090b] rounded-2xl font-black text-base hover:brightness-110 active:scale-[0.98] transition-all shadow-neon"
-            >
-              {t.finalCta} <ArrowRight className="w-5 h-5" />
-            </Link>
           </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border/40 py-8">
+      <footer className="border-t border-border py-8">
         <div className="max-w-5xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-text-secondary">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Logo className="w-5 h-5" />
-            <span className="font-heading font-extrabold text-sm tracking-wide">
+            <span className="font-heading font-extrabold text-sm tracking-tight">
               <span className="text-text-primary">Yue</span>
               <span className="text-accent">Fit</span>
             </span>
