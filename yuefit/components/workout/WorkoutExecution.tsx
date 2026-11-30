@@ -1,8 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle, Loader2, Timer, Users, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Dumbbell,
+  Loader2,
+  Play,
+  Timer,
+  Users,
+  X,
+} from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 import { useWorkoutSession } from '@/hooks/useWorkoutSession'
 import ExerciseCard from './ExerciseCard'
@@ -48,6 +57,12 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
 
+  useEffect(() => {
+    setShowCancelModal(false)
+    setExpandedExercises({})
+    return () => setShowCancelModal(false)
+  }, [workoutId])
+
   const toggleExercise = (exerciseId: string) => {
     setExpandedExercises((prev) => ({
       ...prev,
@@ -58,7 +73,9 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      const inputs = Array.from(document.querySelectorAll('.workout-input:not(:disabled)')) as HTMLInputElement[]
+      const inputs = Array.from(
+        document.querySelectorAll('.workout-input:not(:disabled)')
+      ) as HTMLInputElement[]
       const currentIndex = inputs.indexOf(e.currentTarget)
       if (currentIndex > -1 && currentIndex < inputs.length - 1) {
         inputs[currentIndex + 1].focus()
@@ -73,117 +90,236 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     }
   }
 
+  const onConfirmCancel = async () => {
+    const ok = await handleCancelWorkout()
+    if (ok) {
+      setShowCancelModal(false)
+    }
+  }
+
   if (loading) return <DumbbellLoader fullScreen text="Preparando seu treino..." />
-  if (!workout) return <div className="min-h-screen flex items-center justify-center text-text-primary">Treino não encontrado.</div>
+  if (!workout) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <p className="text-lg font-heading font-bold text-text-primary mb-3">
+          Treino não encontrado.
+        </p>
+        <Link
+          href="/workout/start"
+          className="px-5 py-2.5 rounded-full bg-accent text-[#030407] font-black text-xs shadow-neon"
+        >
+          Voltar para seleção
+        </Link>
+      </div>
+    )
+  }
+
+  const totalExercises = workout.exercises.length
+  const savedCount = workout.exercises.filter((ex) => savedExercises[ex.id]).length
+  const progressPct = totalExercises > 0 ? Math.round((savedCount / totalExercises) * 100) : 0
 
   return (
-    <div className="min-h-screen bg-background text-text-primary pb-24 relative overflow-hidden">
-      {/* OVERLAYS DE LOADING */}
+    <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       {starting && <DumbbellLoader fullScreen text="Iniciando treino..." />}
       {saving && <DumbbellLoader fullScreen text={savingStatus || 'Salvando treino...'} />}
 
-      {/* MODAL DE CANCELAMENTO */}
       <CancelWorkoutModal
         isOpen={showCancelModal}
         canceling={canceling}
         onClose={() => setShowCancelModal(false)}
-        onConfirm={handleCancelWorkout}
+        onConfirm={onConfirmCancel}
       />
 
-      <div className="fixed top-[-10%] left-[-10%] w-[50%] h-[50%] bg-accent/5 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
-      <div className="fixed bottom-[10%] right-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
-
       <div className="relative z-10">
-        <header className="bg-background/80 backdrop-blur-xl border-b border-border/50 sticky top-0 z-50 px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link
-              href="/"
-              title="Voltar ao início (mantém o treino em andamento)"
-              className="p-2 -ml-2 text-text-secondary hover:text-accent active:scale-95 transition-all rounded-lg"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <Timer className={`w-5 h-5 shrink-0 ${sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'}`} />
-            <h1 className="font-heading font-extrabold text-lg tracking-wide truncate max-w-[150px] sm:max-w-xs">
-              {workout.name}
-            </h1>
-          </div>
-
-          {sessionId && (
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                onClick={() => setIsDuoMode(!isDuoMode)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 text-xs font-bold ${
-                  isDuoMode ? 'bg-accent/10 border-accent/30 text-accent' : 'bg-surface border border-border text-text-secondary'
-                }`}
+        <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30">
+          <div className="max-w-xl mx-auto px-5 h-full flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href="/"
+                title="Voltar ao início (mantém o treino em andamento)"
+                aria-label="Voltar ao início"
+                className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-white/15 active:scale-95 transition-all shrink-0"
               >
-                <Users className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Dupla</span>
-              </button>
-              <button
-                onClick={() => setShowCancelModal(true)}
-                title="Cancelar e descartar treino"
-                className="p-2 -mr-2 text-text-secondary hover:text-red-500 active:scale-95 transition-all"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-          )}
-        </header>
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
 
-        <main className="max-w-3xl mx-auto px-4 sm:px-6 mt-6">
-          {!sessionId ? (
-            <div className="animate-fade-in-up">
-              <div className="glass p-8 rounded-[2rem] text-center flex flex-col items-center shadow-lg border-t-accent/20">
-                <h2 className="text-3xl font-heading font-extrabold mb-2 text-gradient">Pronto para treinar?</h2>
-                <p className="text-text-secondary mb-8 font-medium">
-                  {workout.exercises.length} exercícios na lista.
-                </p>
-
-                <div className="w-full bg-surface-hover/50 border border-border/50 rounded-2xl p-4 mb-8 flex items-center justify-between transition-colors">
-                  <div className="flex items-center gap-4">
-                    <div
-                      className={`p-2.5 rounded-xl transition-all shadow-sm ${
-                        isDuoMode ? 'bg-accent/20 text-accent border border-accent/30' : 'bg-surface border border-border text-text-secondary'
-                      }`}
-                    >
-                      <Users className="w-5 h-5" />
-                    </div>
-                    <div className="text-left">
-                      <span className="font-bold text-text-primary block text-sm">Treinar em Dupla?</span>
-                      <span className="text-xs text-text-secondary">Ativar registros para o parceiro</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setIsDuoMode(!isDuoMode)}
-                    className={`w-14 h-7 rounded-full p-1 transition-colors duration-300 shadow-inner ${
-                      isDuoMode ? 'bg-accent' : 'bg-surface border border-border'
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-text-secondary flex items-center gap-1">
+                  <Timer
+                    className={`w-3 h-3 shrink-0 ${
+                      sessionId ? 'text-accent animate-pulse' : 'text-text-secondary'
                     }`}
-                  >
-                    <div
-                      className={`w-5 h-5 rounded-full bg-white transition-transform duration-300 shadow-md ${
-                        isDuoMode ? 'translate-x-7' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
+                  />
+                  {sessionId ? 'Em andamento' : 'Pré-treino'}
+                </p>
+                <h1 className="font-heading font-bold text-base sm:text-lg tracking-tight text-text-primary truncate">
+                  {workout.name}
+                </h1>
+              </div>
+            </div>
+
+            {sessionId && (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsDuoMode(!isDuoMode)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                    isDuoMode
+                      ? 'bg-secondary border-white/15 text-white'
+                      : 'bg-surface border-border text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <Users className={`w-3.5 h-3.5 ${isDuoMode ? 'text-accent' : ''}`} />
+                  <span className="hidden sm:inline">Dupla</span>
+                </button>
 
                 <button
-                  onClick={handleStartWorkout}
-                  disabled={starting}
-                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
+                  type="button"
+                  onClick={() => setShowCancelModal(true)}
+                  title="Cancelar e descartar treino"
+                  aria-label="Cancelar treino"
+                  className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 active:scale-95 transition-all cursor-pointer"
                 >
-                  {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
+                  <X className="w-4 h-4" />
                 </button>
+              </div>
+            )}
+          </div>
+        </header>
+
+        <main className="max-w-xl mx-auto px-5 mt-6">
+          {!sessionId ? (
+            <div className="space-y-5 animate-fade-in-up">
+              {/* Lobby Banner */}
+              <div className="relative rounded-[2rem] bg-surface border border-border p-6 overflow-hidden space-y-6">
+                <div className="absolute -top-20 -right-20 w-56 h-56 rounded-full bg-secondary/20 blur-3xl pointer-events-none" />
+
+                <div className="relative z-10 space-y-2.5">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary text-white text-[11px] font-bold">
+                    <Dumbbell className="w-3.5 h-3.5 text-accent" />
+                    <span className="metric-numeral">{totalExercises}</span>{' '}
+                    {totalExercises === 1 ? 'exercício' : 'exercícios'}
+                  </span>
+
+                  <h2 className="font-display-dramatic text-3xl sm:text-4xl text-text-primary">
+                    {existingSessionId ? 'Retomar sessão?' : 'Pronto para treinar?'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-text-secondary">
+                    {existingSessionId
+                      ? 'Você já tem séries em aberto para este treino. Continue de onde parou.'
+                      : 'Configure o modo dupla abaixo e inicie o registro das séries.'}
+                  </p>
+                </div>
+
+                <div className="relative z-10 space-y-4">
+                  <div
+                    onClick={() => setIsDuoMode(!isDuoMode)}
+                    className="rounded-2xl bg-background/75 border border-border p-4 flex items-center justify-between gap-4 cursor-pointer select-none hover:border-white/15 transition-colors"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
+                          isDuoMode
+                            ? 'bg-secondary text-white'
+                            : 'bg-surface border border-border text-text-secondary'
+                        }`}
+                      >
+                        <Users className={`w-5 h-5 ${isDuoMode ? 'text-accent' : ''}`} />
+                      </div>
+                      <div>
+                        <span className="font-heading font-bold text-sm text-text-primary block">
+                          Treinar em Dupla
+                        </span>
+                        <span className="text-xs text-text-secondary">
+                          Habilitar colunas de carga para o parceiro
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setIsDuoMode(!isDuoMode)
+                      }}
+                      aria-pressed={isDuoMode}
+                      aria-label="Alternar modo dupla"
+                      className={`w-12 h-7 rounded-full p-1 transition-colors duration-200 shrink-0 cursor-pointer ${
+                        isDuoMode ? 'bg-accent' : 'bg-surface-hover border border-border'
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full transition-transform duration-200 shadow-sm ${
+                          isDuoMode
+                            ? 'translate-x-5 bg-[#030407]'
+                            : 'translate-x-0 bg-text-secondary'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleStartWorkout}
+                    disabled={starting}
+                    className="w-full py-4 px-6 rounded-full bg-accent text-[#030407] font-black text-base flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Preview rápido dos exercícios */}
+              <div className="rounded-[2rem] bg-surface border border-border p-5 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-text-secondary px-1">
+                  Sequência do treino
+                </p>
+                {workout.exercises.map((ex, idx) => (
+                  <div
+                    key={ex.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl bg-background/60 border border-border px-3.5 py-2.5"
+                  >
+                    <p className="text-sm font-bold text-text-primary truncate">
+                      <span className="metric-numeral text-xs text-accent mr-2">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      {ex.name}
+                    </p>
+                    <span className="metric-numeral text-xs text-text-secondary bg-surface px-2.5 py-1 rounded-full border border-border shrink-0">
+                      {ex.target_sets}x {ex.target_reps}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           ) : (
-            <div className="space-y-6 animate-fade-in-up">
+            <div className="space-y-4 animate-fade-in-up">
+              {/* Barra de Progresso */}
+              <div className="rounded-3xl bg-surface border border-border p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-text-secondary">
+                    Progresso da Sessão
+                  </span>
+                  <span className="metric-numeral text-sm text-text-primary">
+                    <span className="text-accent">{savedCount}</span>/{totalExercises} salvos
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Exercícios */}
               {workout.exercises.map((exercise, exIndex) => (
                 <ExerciseCard
                   key={exercise.id}
                   exercise={exercise}
                   exIndex={exIndex}
-                  totalExercises={workout.exercises.length}
+                  totalExercises={totalExercises}
                   isSaved={!!savedExercises[exercise.id]}
                   isSaving={!!savingExercise[exercise.id]}
                   isExpanded={!!expandedExercises[exercise.id]}
@@ -194,8 +330,12 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                   unlockedSets={unlockedSets[exercise.id]}
                   onToggleExpand={() => toggleExercise(exercise.id)}
                   onMove={(direction) => moveExercise(exIndex, direction)}
-                  onUpdateLog={(setIndex, field, value) => updateLog(exercise.id, setIndex, field, value)}
-                  onBlurSet={(setIndex, isPartner) => handleBlurSet(exercise.id, setIndex, isPartner)}
+                  onUpdateLog={(setIndex, field, value) =>
+                    updateLog(exercise.id, setIndex, field, value)
+                  }
+                  onBlurSet={(setIndex, isPartner) =>
+                    handleBlurSet(exercise.id, setIndex, isPartner)
+                  }
                   onKeyDown={handleKeyDown}
                   onToggleUnlockReps={(setIndex) => toggleUnlockReps(exercise.id, setIndex)}
                   onToggleUnlockSet={(setIndex) => toggleUnlockSet(exercise.id, setIndex)}
@@ -213,20 +353,25 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                 onChangeMinutes={setCardioMinutes}
               />
 
-              <div className="pt-4 pb-8">
-                <button
-                  onClick={handleFinishWorkout}
-                  disabled={saving}
-                  className="w-full py-5 bg-accent text-[#09090b] rounded-2xl font-black text-xl flex justify-center items-center gap-3 hover:brightness-110 active:scale-[0.98] disabled:opacity-70 shadow-neon transition-all"
-                >
-                  {saving ? (
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                  ) : (
-                    <>
-                      <CheckCircle className="w-6 h-6" /> Finalizar Treino
-                    </>
-                  )}
-                </button>
+              {/* Barra fixa inferior para finalizar */}
+              <div className="fixed bottom-0 inset-x-0 z-30 bg-background/90 backdrop-blur-xl border-t border-border p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <div className="max-w-xl mx-auto">
+                  <button
+                    type="button"
+                    onClick={handleFinishWorkout}
+                    disabled={saving}
+                    className="w-full py-4 px-6 rounded-full bg-accent text-[#030407] font-black text-base flex justify-center items-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
+                  >
+                    {saving ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
+                        Finalizar Treino
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           )}

@@ -40,6 +40,7 @@ type LogRow = {
 export function useWorkoutSession(workoutId: string) {
   const router = useRouter()
   const supabase = createClient()
+  const toast = useToast()
 
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -47,7 +48,6 @@ export function useWorkoutSession(workoutId: string) {
   const [savingStatus, setSavingStatus] = useState<string>('')
   const [canceling, setCanceling] = useState(false)
   const [workout, setWorkout] = useState<ExecutionWorkout | null>(null)
-  const toast = useToast()
 
   const [existingSessionId, setExistingSessionId] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -68,12 +68,31 @@ export function useWorkoutSession(workoutId: string) {
   const [cardioMinutes, setCardioMinutes] = useState('')
 
   useEffect(() => {
+    let active = true
+
     async function loadWorkoutAndSession() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      setLoading(true)
+      setCanceling(false)
+      setStarting(false)
+      setSaving(false)
+      setSavingStatus('')
+      setSessionId(null)
+      setExistingSessionId(null)
+      setSavedExercises({})
+      setSavingExercise({})
+      setUnlockedReps({})
+      setUnlockedSets({})
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (!user || !active) return
 
       const workoutData = await getWorkoutWithExercises(supabase, workoutId)
+      if (!active) return
+
       if (!workoutData) {
+        setWorkout(null)
         setLoading(false)
         return
       }
@@ -81,17 +100,21 @@ export function useWorkoutSession(workoutId: string) {
       setWorkout(workoutData)
       setIsDuoMode(workoutData.is_duo)
 
-      const { sessionId: openId, loadedLogs, loadedLogIds } = await getOpenSession(
-        supabase,
-        workoutId,
-        user.id
-      )
+      const {
+        sessionId: openId,
+        loadedLogs,
+        loadedLogIds,
+      } = await getOpenSession(supabase, workoutId, user.id)
+      if (!active) return
+
       if (openId) {
         setExistingSessionId(openId)
       }
 
       const exerciseIds = workoutData.exercises.map((e) => e.id)
       const lastLogsRecord = await getLastLogsByExercise(supabase, exerciseIds, user.id, openId)
+      if (!active) return
+
       setPreviousLogs(lastLogsRecord)
 
       const initialLogs: WorkoutLogsState = {}
@@ -101,7 +124,6 @@ export function useWorkoutSession(workoutId: string) {
 
         for (let i = 0; i < ex.target_sets; i++) {
           const currentLog: SetLog = loadedLogs[ex.id]?.[i] || {}
-
           const prevPersonal = lastLogsRecord[ex.id]?.personal
           const prevPartner = lastLogsRecord[ex.id]?.partner
 
@@ -120,6 +142,13 @@ export function useWorkoutSession(workoutId: string) {
     }
 
     loadWorkoutAndSession()
+
+    return () => {
+      active = false
+      setCanceling(false)
+      setStarting(false)
+      setSaving(false)
+    }
   }, [workoutId, supabase])
 
   const handleStartWorkout = async () => {
@@ -132,7 +161,9 @@ export function useWorkoutSession(workoutId: string) {
       return
     }
 
-    const { data: { user } } = await supabase.auth.getUser()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
     if (!user) {
       setStarting(false)
       return
@@ -146,19 +177,41 @@ export function useWorkoutSession(workoutId: string) {
 
     if (data && !error) {
       setSessionId(data.id)
+    } else if (error) {
+      toast.error('Erro ao iniciar treino: ' + error.message)
     }
+
     setStarting(false)
   }
 
-  const handleCancelWorkout = async () => {
+  const handleCancelWorkout = async (): Promise<boolean> => {
     if (!sessionId) {
-      router.push('/')
-      return
+      setCanceling(false)
+      router.replace('/')
+      router.refresh()
+      return true
     }
+
     setCanceling(true)
-    await supabase.from('workout_sessions').delete().eq('id', sessionId)
-    router.push('/')
+    const { error } = await supabase
+      .from('workout_sessions')
+      .delete()
+      .eq('id', sessionId)
+
+    if (error) {
+      console.error('Erro ao descartar treino:', error)
+      toast.error('Erro ao descartar treino: ' + error.message)
+      setCanceling(false)
+      return false
+    }
+
+    setSessionId(null)
+    setExistingSessionId(null)
+    setSavedExercises({})
+    setCanceling(false)
+    router.replace('/')
     router.refresh()
+    return true
   }
 
   const updateLog = (exerciseId: string, setIndex: number, field: keyof SetLog, value: string) => {
@@ -300,7 +353,11 @@ export function useWorkoutSession(workoutId: string) {
     await saveLogRows([row])
   }
 
-  const handleBlurSet = async (exerciseId: string, setIndex: number, isPartner: boolean = false) => {
+  const handleBlurSet = async (
+    exerciseId: string,
+    setIndex: number,
+    isPartner: boolean = false
+  ) => {
     if (setIndex === 0) {
       const exercise = workout?.exercises.find((e) => e.id === exerciseId)
       const totalSets = exercise?.target_sets || 1
@@ -413,7 +470,7 @@ export function useWorkoutSession(workoutId: string) {
       if (sessionError) throw sessionError
 
       setSavingStatus('Treino salvo! Voltando ao início...')
-      router.push('/')
+      router.replace('/')
       router.refresh()
     } catch (error: any) {
       toast.error('Erro ao finalizar treino: ' + error.message)
