@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
   CheckCircle2,
   Dumbbell,
+  HeartPulse,
   Loader2,
   Play,
   Timer,
@@ -56,6 +57,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
 
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
+  const cardioSectionRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     setShowCancelModal(false)
@@ -68,6 +70,15 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
       ...prev,
       [exerciseId]: !prev[exerciseId],
     }))
+  }
+
+  const handleQuickCardio = () => {
+    if (!hasCardio) {
+      setHasCardio(true)
+    }
+    requestAnimationFrame(() => {
+      cardioSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -119,7 +130,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const progressPct = totalExercises > 0 ? Math.round((savedCount / totalExercises) * 100) : 0
 
   return (
-    <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-hidden">
+    <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-x-clip">
       {starting && <DumbbellLoader fullScreen text="Iniciando treino..." />}
       {saving && <DumbbellLoader fullScreen text={savingStatus || 'Salvando treino...'} />}
 
@@ -313,6 +324,16 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                 </div>
               </div>
 
+              {/* Cardio logo no topo para ficar sempre acessível */}
+              <CardioSection
+                hasCardio={hasCardio}
+                cardioType={cardioType}
+                cardioMinutes={cardioMinutes}
+                onToggleCardio={() => setHasCardio(!hasCardio)}
+                onChangeType={setCardioType}
+                onChangeMinutes={setCardioMinutes}
+              />
+
               {/* Exercícios */}
               {workout.exercises.map((exercise, exIndex) => (
                 <ExerciseCard
@@ -343,15 +364,16 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                   onEditExercise={() => unlockSavedExercise(exercise.id)}
                 />
               ))}
-
-              <CardioSection
-                hasCardio={hasCardio}
-                cardioType={cardioType}
-                cardioMinutes={cardioMinutes}
-                onToggleCardio={() => setHasCardio(!hasCardio)}
-                onChangeType={setCardioType}
-                onChangeMinutes={setCardioMinutes}
-              />
+              <div ref={cardioSectionRef}>
+                <CardioSection
+                  hasCardio={hasCardio}
+                  cardioType={cardioType}
+                  cardioMinutes={cardioMinutes}
+                  onToggleCardio={() => setHasCardio(!hasCardio)}
+                  onChangeType={setCardioType}
+                  onChangeMinutes={setCardioMinutes}
+                />
+              </div>
 
               {/* Barra fixa inferior para finalizar */}
               <div className="fixed bottom-0 inset-x-0 z-30 bg-background/90 backdrop-blur-xl border-t border-border p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
