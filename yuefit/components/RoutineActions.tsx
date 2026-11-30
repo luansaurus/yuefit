@@ -8,6 +8,7 @@ import { Edit2, Trash2, Loader2, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 import ShareRoutineButton from '@/components/ShareRoutineButton'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 export default function RoutineActions({ routineId }: { routineId: string }) {
   const router = useRouter()
@@ -20,10 +21,7 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
     setMounted(true)
   }, [])
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   const confirmDelete = async () => {
     setIsDeleting(true)

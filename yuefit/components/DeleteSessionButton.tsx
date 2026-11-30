@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Trash2, AlertTriangle, Loader2 } from 'lucide-react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 
 
@@ -13,10 +14,7 @@ export default function DeleteSessionButton({ sessionId }: { sessionId: string }
   const [showModal, setShowModal] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const toast = useToast()
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   const handleDelete = async () => {
     setIsDeleting(true)

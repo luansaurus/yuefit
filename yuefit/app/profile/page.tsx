@@ -1,7 +1,6 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
 import Header from '@/components/Header'
 import { User, Activity, TrendingUp, Scale } from 'lucide-react'
 import AddMeasurementButton from '@/components/AddMeasurementButton'
@@ -14,12 +13,7 @@ export const instant = false
 
 export default async function ProfilePage() {
   await connection()
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll() { return cookieStore.getAll() } } }
-  )
+  const supabase = await createClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) redirect('/login')
@@ -42,14 +36,17 @@ export default async function ProfilePage() {
     .eq('user_id', user.id)
     .order('recorded_at', { ascending: true })
 
-  const chartData = allMeasurements?.map((m) => ({
-    date: new Date(m.recorded_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-    weight: Number(m.weight_kg)
-  })) || [] 
+  const chartData =
+    allMeasurements?.map((m) => ({
+      date: m.recorded_at
+        ? new Date(m.recorded_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+        : '--',
+      weight: Number(m.weight_kg),
+    })) || []
 
   // 2. Busca UNIFICADA de Sessões (Suas e da Dupla)
   const orQuery = partnerId ? `user_id.eq.${user.id},user_id.eq.${partnerId}` : `user_id.eq.${user.id}`
-  
+
   const { data: allRawSessions } = await supabase
     .from('workout_sessions')
     .select(`
@@ -62,19 +59,24 @@ export default async function ProfilePage() {
     .order('completed_at', { ascending: false })
 
   // 3. Filtra apenas treinos válidos para você
-  const validSessions = allRawSessions?.filter(s => 
-    s.user_id === user.id || (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
-  ) || []
+  const validSessions =
+    allRawSessions?.filter(
+      (s) =>
+        s.user_id === user.id ||
+        (s.user_id === partnerId && s.workout_logs.some((l: any) => l.is_partner))
+    ) || []
 
   const workoutsCount = validSessions.length
   const recentSessions = validSessions.slice(0, 50)
 
   const userName = userData?.name || user.user_metadata?.name || 'Atleta'
-  const memberSince = new Date(userData?.created_at || user.created_at).toLocaleDateString('pt-BR', { year: 'numeric', month: 'long' })
+  const memberSince = new Date(userData?.created_at || user.created_at).toLocaleDateString('pt-BR', {
+    year: 'numeric',
+    month: 'long',
+  })
 
   return (
     <div className="min-h-screen pb-20 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      
       <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-accent/10 blur-[120px] rounded-full pointer-events-none z-0 mix-blend-screen" />
       <div className="absolute bottom-[20%] left-[-10%] w-[30%] h-[30%] bg-accent/5 blur-[100px] rounded-full pointer-events-none z-0 mix-blend-screen" />
 
@@ -82,7 +84,6 @@ export default async function ProfilePage() {
         <Header />
 
         <main className="max-w-3xl mx-auto px-6 mt-8">
-          
           <div className="glass p-6 rounded-[2rem] flex items-center gap-6 mb-6 animate-fade-in-up">
             <div className="w-20 h-20 bg-accent/10 rounded-full flex items-center justify-center border-2 border-accent/30 shrink-0">
               <User className="text-accent w-10 h-10" />
@@ -95,14 +96,16 @@ export default async function ProfilePage() {
           </div>
 
           <div className="mb-8 animate-fade-in-up delay-100">
-            <InviteCard 
-              inviteToken={userData?.invite_token} 
-              hasPartner={!!userData?.partner_id} 
+            <InviteCard
+              inviteToken={userData?.invite_token || ''}
+              hasPartner={!!userData?.partner_id}
             />
           </div>
 
-          <h2 className="text-xl font-heading font-bold text-text-primary mb-4 animate-fade-in-up delay-100">Visão Geral</h2>
-          
+          <h2 className="text-xl font-heading font-bold text-text-primary mb-4 animate-fade-in-up delay-100">
+            Visão Geral
+          </h2>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8 animate-fade-in-up delay-100">
             <div className="glass p-5 rounded-2xl flex flex-col gap-2">
               <div className="flex items-center gap-2 text-text-secondary">
@@ -145,7 +148,7 @@ export default async function ProfilePage() {
               </div>
             </div>
           </div>
-          
+
           <div className="animate-fade-in-up delay-300">
             <ThemePicker />
           </div>

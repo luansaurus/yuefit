@@ -5,6 +5,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import { Plus, X, Loader2 } from 'lucide-react'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 export default function AddMeasurementButton({ userId }: { userId: string }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -14,10 +15,7 @@ export default function AddMeasurementButton({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(false)
   
   const router = useRouter()
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   const toast = useToast()
   const handleSubmit = async (e: React.FormEvent) => {

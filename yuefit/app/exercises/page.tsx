@@ -5,6 +5,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Search, Trash2, Loader2, Dumbbell } from 'lucide-react'
 import Link from 'next/link'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 type DBExercise = {
   id: string
@@ -26,10 +27,7 @@ export default function ExercisesCatalogPage() {
   const [newGroup, setNewGroup] = useState(MUSCLE_GROUPS[0])
   const [saving, setSaving] = useState(false)
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   useEffect(() => {
     fetchExercises()

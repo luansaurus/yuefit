@@ -7,6 +7,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Dumbbell, Save, Trash2, Users, Calendar } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 type EditableLog = {
   id: string
@@ -31,10 +32,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
   const [logs, setLogs] = useState<EditableLog[]>([])
   const [deletedLogIds, setDeletedLogIds] = useState<string[]>([])
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   useEffect(() => {
     async function loadSession() {
@@ -64,7 +62,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
       const workoutObj: any = Array.isArray(data.workouts) ? data.workouts[0] : data.workouts
       setWorkoutName(workoutObj?.name || 'Treino Livre')
-      setStartedAt(data.started_at)
+      setStartedAt(data.started_at || '')
       setIsSessionOwner(data.user_id === user.id)
 
       const formattedLogs: EditableLog[] = (data.workout_logs || [])

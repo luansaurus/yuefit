@@ -7,6 +7,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { ArrowLeft, Plus, Trash2, Dumbbell, Users, Clock, CheckCircle, Sparkles } from 'lucide-react'
 import DumbbellLoader from '@/components/DumbbellLoader'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 
 type FreeSet = {
   id: string
@@ -42,10 +43,7 @@ export default function FreeWorkoutPage() {
   const [dbExercises, setDbExercises] = useState<{ id: string; name: string; muscle_group: string | null }[]>([])
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createClient()
 
   useEffect(() => {
     async function loadExercises() {
