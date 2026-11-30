@@ -7,6 +7,7 @@ import { getActiveRoutine } from '@/lib/data/routines'
 import { getCompletedSessions, getOngoingSession } from '@/lib/data/sessions'
 import Header from '@/components/Header'
 import LandingPage from '@/components/LandingPage'
+import UserAvatar from '@/components/UserAvatar'
 import type { WeekSessionItem } from '@/components/dashboard/WeekStrip'
 import HeroWorkoutCard from '@/components/dashboard/HeroWorkoutCard'
 import DashboardInteractiveSection from '@/components/dashboard/DashboardInteractiveSection'
@@ -35,7 +36,10 @@ export default async function Dashboard() {
   await connection()
   const supabase = await createClient()
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
   if (authError || !user) {
     return <LandingPage />
   }
@@ -44,6 +48,7 @@ export default async function Dashboard() {
   const userName = profile.name || user.user_metadata?.name || 'Atleta'
   const firstName = userName.split(' ')[0]
   const partnerId = profile.partnerId
+  const avatarUrl = profile.avatarUrl
 
   const latestRoutine = await getActiveRoutine(supabase, user.id, partnerId)
   const validSessions: WeekSessionItem[] = (
@@ -55,7 +60,9 @@ export default async function Dashboard() {
 
   const ongoingSession = await getOngoingSession(supabase, user.id)
   const hasOngoingWorkout = !!ongoingSession
-  const targetHref = hasOngoingWorkout ? `/workout/${ongoingSession.workout_id}` : '/workout/start'
+  const targetHref = hasOngoingWorkout
+    ? `/workout/${ongoingSession.workout_id}`
+    : '/workout/start'
 
   // Agrupa sessões concluídas por dia (YYYY-MM-DD)
   const sessionsByDay = new Map<string, WeekSessionItem[]>()
@@ -72,7 +79,9 @@ export default async function Dashboard() {
   const now = new Date()
   const startOfWeek = getStartOfWeek(now)
   const todayKey = toDateKey(now)
-  const routineWorkouts = Array.isArray(latestRoutine?.workouts) ? latestRoutine.workouts : []
+  const routineWorkouts = Array.isArray(latestRoutine?.workouts)
+    ? latestRoutine.workouts
+    : []
 
   const suggestedWorkoutsByDay: Record<string, string | null> = {}
 
@@ -126,18 +135,33 @@ export default async function Dashboard() {
   })
 
   return (
-    <div className="min-h-screen pb-28 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
+    <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
         <Header />
 
         <main className="max-w-xl mx-auto px-5 mt-6">
-          <div className="mb-5 animate-fade-in-up">
-            <p className="text-xs font-semibold text-text-secondary capitalize">
-              {todayFormatted}
-            </p>
-            <h1 className="font-display-dramatic text-4xl sm:text-5xl text-text-primary mt-1">
-              Olá, {firstName}
-            </h1>
+          <div className="mb-5 flex items-center gap-3.5 animate-fade-in-up">
+            <Link
+              href="/profile"
+              aria-label="Abrir perfil"
+              className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-accent"
+            >
+              <UserAvatar
+                avatarUrl={avatarUrl}
+                userName={userName}
+                size="md"
+                className="hover:scale-105 transition-transform"
+              />
+            </Link>
+
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text-secondary capitalize">
+                {todayFormatted}
+              </p>
+              <h1 className="font-display-dramatic text-4xl sm:text-5xl text-text-primary mt-0.5 truncate">
+                Olá, {firstName}
+              </h1>
+            </div>
           </div>
 
           {latestRoutine ? (
@@ -165,7 +189,9 @@ export default async function Dashboard() {
               <div className="w-16 h-16 rounded-2xl bg-secondary/20 text-white mx-auto flex items-center justify-center mb-5">
                 <Activity className="w-8 h-8" />
               </div>
-              <h2 className="text-xl font-heading font-bold text-text-primary mb-2">Sem ficha ativa</h2>
+              <h2 className="text-xl font-heading font-bold text-text-primary mb-2">
+                Sem ficha ativa
+              </h2>
               <p className="text-sm text-text-secondary mb-6 max-w-xs mx-auto">
                 Monte seu primeiro pacote de treinos ou registre um treino livre agora mesmo.
               </p>

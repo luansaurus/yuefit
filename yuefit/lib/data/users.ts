@@ -4,6 +4,7 @@ import type { Database } from '@/lib/supabase/database.types'
 export type UserProfileInfo = {
   name: string | null
   partnerId: string | null
+  avatarUrl: string | null
 }
 
 export async function getUserProfile(
@@ -12,12 +13,15 @@ export async function getUserProfile(
 ): Promise<UserProfileInfo> {
   const { data } = await supabase
     .from('users')
-    .select('name, partner_id')
+    .select('*')
     .eq('id', userId)
-    .single()
+    .maybeSingle()
+
+  const row = data as (typeof data & { avatar_url?: string | null }) | null
 
   return {
-    name: data?.name ?? null,
-    partnerId: data?.partner_id ?? null,
+    name: row?.name ?? null,
+    partnerId: row?.partner_id ?? null,
+    avatarUrl: row?.avatar_url ?? null,
   }
 }
