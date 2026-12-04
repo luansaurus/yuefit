@@ -12,7 +12,6 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import { useToast } from '@/contexts/ToastContext'
 import { createClient } from '@/lib/supabase/client'
 import FreeExerciseCard, {
@@ -242,8 +241,7 @@ export default function FreeWorkoutPage() {
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      {saving && <DumbbellLoader fullScreen text={savingText} />}
-
+      
       <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-xl mx-auto px-5 h-full flex items-center justify-between gap-3">
           <Link

@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom'
 import { Share2, Download, Printer, Moon, X, Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { exportElementToPng, downloadDataUrl, shareOrDownloadPng } from '@/lib/shareImage'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import RoutineShareCard, { type RoutineShareDetails } from '@/components/share/RoutineShareCard'
 import { useToast } from '@/contexts/ToastContext'
+import { Skeleton } from './ui/Skeleton'
 
 export default function ShareRoutineButton({ routineId }: { routineId: string }) {
   const [showModal, setShowModal] = useState(false)
@@ -161,7 +161,12 @@ export default function ShareRoutineButton({ routineId }: { routineId: string })
         {/* Área de Preview (Scrollável) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-background/50">
           {loading ? (
-            <DumbbellLoader text="Montando ficha..." />
+            <div className="w-full py-10 flex flex-col items-center gap-4">
+              <Skeleton className="w-full max-w-xs h-72 rounded-3xl" />
+              <p className="text-xs font-bold uppercase tracking-widest text-text-secondary animate-pulse">
+                Montando ficha...
+              </p>
+            </div>
           ) : routine ? (
             <RoutineShareCard cardRef={cardRef} routine={routine} printMode={printMode} />
           ) : (

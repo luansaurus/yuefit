@@ -14,11 +14,11 @@ import {
   X,
 } from 'lucide-react'
 import { WEEK_DAYS_SHORT } from '@/lib/constants'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import { useRoutineForm } from '@/hooks/useRoutineForm'
 import ImportRoutineModal from '@/components/routine/ImportRoutineModal'
 import WorkoutTabs from '@/components/routine/WorkoutTabs'
 import ExerciseEditor from '@/components/routine/ExerciseEditor'
+import PageSkeleton from './ui/PageSkeleton'
 
 export default function RoutineForm({ routineId }: { routineId?: string }) {
   const {
@@ -52,14 +52,11 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
   const [importedBanner, setImportedBanner] = useState(false)
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
 
-  if (fetching) {
-    return <DumbbellLoader fullScreen text="Carregando ficha..." />
-  }
+  if (fetching) return <PageSkeleton variant="form"/>
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      {loading && <DumbbellLoader fullScreen text="Salvando ficha..." />}
-
+      
       <ImportRoutineModal
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}

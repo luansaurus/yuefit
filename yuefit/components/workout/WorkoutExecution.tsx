@@ -13,11 +13,12 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import { useWorkoutSession } from '@/hooks/useWorkoutSession'
 import ExerciseCard from './ExerciseCard'
 import CardioSection from './CardioSection'
 import CancelWorkoutModal from './CancelWorkoutModal'
+import PageSkeleton from '../ui/PageSkeleton'
+import ActiveWorkoutSkeleton from './ActiveWorkoutSkeleton'
 
 export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const {
@@ -108,7 +109,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     }
   }
 
-  if (loading) return <DumbbellLoader fullScreen text="Preparando seu treino..." />
+  if (loading) return <PageSkeleton variant="workout"/>
   if (!workout) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
@@ -131,9 +132,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
 
   return (
     <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-x-clip">
-      {starting && <DumbbellLoader fullScreen text="Iniciando treino..." />}
-      {saving && <DumbbellLoader fullScreen text={savingStatus || 'Salvando treino...'} />}
-
+      
       <CancelWorkoutModal
         isOpen={showCancelModal}
         canceling={canceling}
@@ -199,7 +198,9 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
         </header>
 
         <main className="max-w-xl mx-auto px-5 mt-6">
-          {!sessionId ? (
+          {starting ? (
+              <ActiveWorkoutSkeleton count={Math.min(totalExercises || 4, 6)} />
+            ) : !sessionId ? (
             <div className="space-y-5 animate-fade-in-up">
               {/* Lobby Banner */}
               <div className="relative rounded-[2rem] bg-surface border border-border p-6 overflow-hidden space-y-6">
@@ -275,8 +276,17 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                     disabled={starting}
                     className="w-full py-4 px-6 rounded-full bg-accent text-[#030407] font-black text-base flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
                   >
-                    <Play className="w-4 h-4 fill-current" />
-                    {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
+                    {starting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {existingSessionId ? 'Retomando treino...' : 'Iniciando treino...'}
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4 fill-current" />
+                        {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

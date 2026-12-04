@@ -12,10 +12,10 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import { CARDIO_OPTIONS } from '@/lib/constants'
 import { useToast } from '@/contexts/ToastContext'
 import { createClient } from '@/lib/supabase/client'
+import PageSkeleton from './ui/PageSkeleton'
 
 type EditableLog = {
   id: string
@@ -186,7 +186,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
     }
   }
 
-  if (loading) return <DumbbellLoader fullScreen text="Carregando sessão..." />
+  if (loading) return <PageSkeleton variant="form"/>
 
   const groupedExercises = logs.reduce((acc, log) => {
     if (!acc[log.exercise_id]) {
@@ -198,8 +198,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative overflow-hidden">
-      {saving && <DumbbellLoader fullScreen text={savingText} />}
-
+      
       <header className="h-18 bg-background/85 backdrop-blur-xl border-b border-border sticky top-0 z-30">
         <div className="max-w-xl mx-auto px-5 h-full flex items-center gap-3">
           <Link

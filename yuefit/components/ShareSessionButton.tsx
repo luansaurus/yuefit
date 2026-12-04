@@ -23,13 +23,13 @@ import {
   urlToDataUrl,
 } from '@/lib/shareImage'
 import { useCamera } from '@/hooks/useCamera'
-import DumbbellLoader from '@/components/DumbbellLoader'
 import SessionShareCard, {
   type SessionSummary,
   type ShareMode,
 } from '@/components/share/SessionShareCard'
 import PhotoControls from '@/components/share/PhotoControls'
 import { useToast } from '@/contexts/ToastContext'
+import { Skeleton } from './ui/Skeleton'
 
 export default function ShareSessionButton({
   sessionId,
@@ -396,7 +396,12 @@ export default function ShareSessionButton({
           }`}
         >
           {loading ? (
-            <DumbbellLoader text="Gerando card..." />
+            <div className="w-full py-10 flex flex-col items-center gap-4">
+              <Skeleton className="w-full max-w-xs h-80 rounded-3xl" />
+              <p className="text-xs font-bold uppercase tracking-widest text-text-secondary animate-pulse">
+                Gerando card...
+              </p>
+            </div>
           ) : summary ? (
             <>
               {/* CÂMERA AO VIVO */}
