@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -8,24 +8,25 @@ import {
   Dumbbell,
   HeartPulse,
   Loader2,
+  Pencil,
   Play,
   Timer,
   Users,
   X,
 } from 'lucide-react'
+import PageSkeleton from '@/components/ui/PageSkeleton'
 import { useWorkoutSession } from '@/hooks/useWorkoutSession'
-import ExerciseCard from './ExerciseCard'
-import CardioSection from './CardioSection'
-import CancelWorkoutModal from './CancelWorkoutModal'
-import PageSkeleton from '../ui/PageSkeleton'
 import ActiveWorkoutSkeleton from './ActiveWorkoutSkeleton'
+import ExerciseCard from './ExerciseCard'
+import CancelWorkoutModal from './CancelWorkoutModal'
+import WorkoutTimerModal from './WorkoutTimerModal'
+import CardioModal from './CardioModal'
 
 export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const {
     loading,
     starting,
     saving,
-    savingStatus,
     canceling,
     workout,
     existingSessionId,
@@ -44,6 +45,8 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     setCardioType,
     cardioMinutes,
     setCardioMinutes,
+    cardioDistance,
+    setCardioDistance,
     handleStartWorkout,
     handleCancelWorkout,
     handleFinishWorkout,
@@ -58,12 +61,19 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
 
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
-  const cardioSectionRef = useRef<HTMLDivElement | null>(null)
+  const [showTimerModal, setShowTimerModal] = useState(false)
+  const [showCardioModal, setShowCardioModal] = useState(false)
 
   useEffect(() => {
     setShowCancelModal(false)
+    setShowTimerModal(false)
+    setShowCardioModal(false)
     setExpandedExercises({})
-    return () => setShowCancelModal(false)
+    return () => {
+      setShowCancelModal(false)
+      setShowTimerModal(false)
+      setShowCardioModal(false)
+    }
   }, [workoutId])
 
   const toggleExercise = (exerciseId: string) => {
@@ -71,15 +81,6 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
       ...prev,
       [exerciseId]: !prev[exerciseId],
     }))
-  }
-
-  const handleQuickCardio = () => {
-    if (!hasCardio) {
-      setHasCardio(true)
-    }
-    requestAnimationFrame(() => {
-      cardioSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -109,7 +110,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     }
   }
 
-  if (loading) return <PageSkeleton variant="workout"/>
+  if (loading) return <PageSkeleton variant="workout" />
   if (!workout) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
@@ -129,15 +130,41 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const totalExercises = workout.exercises.length
   const savedCount = workout.exercises.filter((ex) => savedExercises[ex.id]).length
   const progressPct = totalExercises > 0 ? Math.round((savedCount / totalExercises) * 100) : 0
+  const hasSavedCardio = hasCardio && cardioType.trim().length > 0 && parseInt(cardioMinutes, 10) > 0
 
   return (
     <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-x-clip">
-      
       <CancelWorkoutModal
         isOpen={showCancelModal}
         canceling={canceling}
         onClose={() => setShowCancelModal(false)}
         onConfirm={onConfirmCancel}
+      />
+
+      <WorkoutTimerModal
+        isOpen={showTimerModal}
+        onClose={() => setShowTimerModal(false)}
+      />
+
+      <CardioModal
+        isOpen={showCardioModal}
+        hasCardio={hasSavedCardio}
+        cardioType={cardioType}
+        cardioMinutes={cardioMinutes}
+        cardioDistance={cardioDistance}
+        onClose={() => setShowCardioModal(false)}
+        onSave={({ type, minutes, distance }) => {
+          setCardioType(type)
+          setCardioMinutes(minutes)
+          setCardioDistance(distance)
+          setHasCardio(true)
+        }}
+        onRemove={() => {
+          setHasCardio(false)
+          setCardioType('')
+          setCardioMinutes('')
+          setCardioDistance('')
+        }}
       />
 
       <div className="relative z-10">
@@ -169,38 +196,23 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
             </div>
 
             {sessionId && (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsDuoMode(!isDuoMode)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    isDuoMode
-                      ? 'bg-secondary border-white/15 text-white'
-                      : 'bg-surface border-border text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <Users className={`w-3.5 h-3.5 ${isDuoMode ? 'text-accent' : ''}`} />
-                  <span className="hidden sm:inline">Dupla</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCancelModal(true)}
-                  title="Cancelar e descartar treino"
-                  aria-label="Cancelar treino"
-                  className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 active:scale-95 transition-all cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(true)}
+                title="Cancelar e descartar treino"
+                aria-label="Cancelar treino"
+                className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 active:scale-95 transition-all cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             )}
           </div>
         </header>
 
         <main className="max-w-xl mx-auto px-5 mt-6">
           {starting ? (
-              <ActiveWorkoutSkeleton count={Math.min(totalExercises || 4, 6)} />
-            ) : !sessionId ? (
+            <ActiveWorkoutSkeleton count={Math.min(totalExercises || 4, 6)} />
+          ) : !sessionId ? (
             <div className="space-y-5 animate-fade-in-up">
               {/* Lobby Banner */}
               <div className="relative rounded-[2rem] bg-surface border border-border p-6 overflow-hidden space-y-6">
@@ -276,17 +288,8 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                     disabled={starting}
                     className="w-full py-4 px-6 rounded-full bg-accent text-[#030407] font-black text-base flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
                   >
-                    {starting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        {existingSessionId ? 'Retomando treino...' : 'Iniciando treino...'}
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-4 h-4 fill-current" />
-                        {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
-                      </>
-                    )}
+                    <Play className="w-4 h-4 fill-current" />
+                    {existingSessionId ? 'Continuar Treino em Andamento' : 'Iniciar Treino'}
                   </button>
                 </div>
               </div>
@@ -334,15 +337,36 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                 </div>
               </div>
 
-              {/* Cardio logo no topo para ficar sempre acessível */}
-              <CardioSection
-                hasCardio={hasCardio}
-                cardioType={cardioType}
-                cardioMinutes={cardioMinutes}
-                onToggleCardio={() => setHasCardio(!hasCardio)}
-                onChangeType={setCardioType}
-                onChangeMinutes={setCardioMinutes}
-              />
+              {/* Card resumo do Cardio (só aparece quando preenchido) */}
+              {hasSavedCardio && (
+                <button
+                  type="button"
+                  onClick={() => setShowCardioModal(true)}
+                  className="w-full rounded-[1.5rem] bg-surface border border-secondary/60 px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surface-hover/50 transition-colors text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-secondary text-white flex items-center justify-center shrink-0">
+                      <HeartPulse className="w-4 h-4 text-accent" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-secondary">
+                        Cardio registrado
+                      </p>
+                      <p className="text-sm font-heading font-bold text-text-primary truncate">
+                        {cardioType}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="metric-numeral text-xs text-accent bg-background px-2.5 py-1 rounded-full border border-border">
+                      {cardioMinutes} min
+                      {cardioDistance ? ` • ${cardioDistance} km` : ''}
+                    </span>
+                    <Pencil className="w-3.5 h-3.5 text-text-secondary" />
+                  </div>
+                </button>
+              )}
 
               {/* Exercícios */}
               {workout.exercises.map((exercise, exIndex) => (
@@ -374,40 +398,72 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                   onEditExercise={() => unlockSavedExercise(exercise.id)}
                 />
               ))}
-              <div ref={cardioSectionRef}>
-                <CardioSection
-                  hasCardio={hasCardio}
-                  cardioType={cardioType}
-                  cardioMinutes={cardioMinutes}
-                  onToggleCardio={() => setHasCardio(!hasCardio)}
-                  onChangeType={setCardioType}
-                  onChangeMinutes={setCardioMinutes}
-                />
-              </div>
-
-              {/* Barra fixa inferior para finalizar */}
-              <div className="fixed bottom-0 inset-x-0 z-30 bg-background/90 backdrop-blur-xl border-t border-border p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <div className="max-w-xl mx-auto">
-                  <button
-                    type="button"
-                    onClick={handleFinishWorkout}
-                    disabled={saving}
-                    className="w-full py-4 px-6 rounded-full bg-accent text-[#030407] font-black text-base flex justify-center items-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
-                  >
-                    {saving ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
-                        Finalizar Treino
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </main>
+
+        {/* Barra inferior unificada: Atalhos (Timer, Dupla, Cardio) + Finalizar */}
+        {sessionId && !starting && (
+          <div className="fixed bottom-0 inset-x-0 z-30 bg-background/90 backdrop-blur-xl border-t border-border p-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+            <div className="max-w-xl mx-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTimerModal(true)}
+                title="Timer / Cronômetro"
+                aria-label="Abrir Timer ou Cronômetro"
+                className="p-3.5 rounded-full bg-surface border border-border text-text-secondary hover:text-accent hover:border-accent/40 active:scale-95 transition-all cursor-pointer shrink-0"
+              >
+                <Timer className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDuoMode(!isDuoMode)}
+                title={isDuoMode ? 'Desativar modo dupla' : 'Ativar modo dupla'}
+                aria-label="Alternar modo dupla"
+                aria-pressed={isDuoMode}
+                className={`p-3.5 rounded-full border active:scale-95 transition-all cursor-pointer shrink-0 ${
+                  isDuoMode
+                    ? 'bg-secondary border-white/15 text-accent'
+                    : 'bg-surface border-border text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                <Users className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCardioModal(true)}
+                title={hasSavedCardio ? 'Editar cardio' : 'Adicionar cardio'}
+                aria-label="Adicionar ou editar cardio"
+                aria-pressed={hasSavedCardio}
+                className={`p-3.5 rounded-full border active:scale-95 transition-all cursor-pointer shrink-0 ${
+                  hasSavedCardio
+                    ? 'bg-secondary border-white/15 text-accent'
+                    : 'bg-surface border-border text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                <HeartPulse className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFinishWorkout}
+                disabled={saving}
+                className="flex-1 py-3.5 px-5 rounded-full bg-accent text-[#030407] font-black text-sm sm:text-base flex justify-center items-center gap-2 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 shadow-neon transition-all cursor-pointer"
+              >
+                {saving ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
+                    Finalizar
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

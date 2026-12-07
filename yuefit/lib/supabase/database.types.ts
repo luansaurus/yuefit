@@ -242,6 +242,7 @@ export type Database = {
       workout_sessions: {
         Row: {
           cardio_minutes: number | null
+          cardio_distance: number | null
           cardio_type: string | null
           completed_at: string | null
           custom_name: string | null
@@ -253,6 +254,7 @@ export type Database = {
         }
         Insert: {
           cardio_minutes?: number | null
+          cardio_distance?: number | null
           cardio_type?: string | null
           completed_at?: string | null
           custom_name?: string | null
@@ -264,6 +266,7 @@ export type Database = {
         }
         Update: {
           cardio_minutes?: number | null
+          cardio_distance?: number | null
           cardio_type?: string | null
           completed_at?: string | null
           custom_name?: string | null

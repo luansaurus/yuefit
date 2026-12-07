@@ -8,14 +8,15 @@ import {
   Calendar,
   Dumbbell,
   HeartPulse,
+  Loader2,
   Save,
   Trash2,
   Users,
 } from 'lucide-react'
+import PageSkeleton from '@/components/ui/PageSkeleton'
 import { CARDIO_OPTIONS } from '@/lib/constants'
 import { useToast } from '@/contexts/ToastContext'
 import { createClient } from '@/lib/supabase/client'
-import PageSkeleton from './ui/PageSkeleton'
 
 type EditableLog = {
   id: string
@@ -34,7 +35,6 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [savingText, setSavingText] = useState('')
 
   const [workoutName, setWorkoutName] = useState('Treino')
   const [startedAt, setStartedAt] = useState('')
@@ -45,6 +45,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
   const [hasCardio, setHasCardio] = useState(false)
   const [cardioType, setCardioType] = useState('')
   const [cardioMinutes, setCardioMinutes] = useState('')
+  const [cardioDistance, setCardioDistance] = useState('')
 
   useEffect(() => {
     async function loadSession() {
@@ -65,6 +66,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
           started_at,
           cardio_type,
           cardio_minutes,
+          cardio_distance,
           workouts ( name ),
           workout_logs (
             id,
@@ -89,10 +91,11 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
       setStartedAt(data.started_at || '')
       setIsSessionOwner(data.user_id === user.id)
 
-      if (data.cardio_type || data.cardio_minutes) {
+      if (data.cardio_type || data.cardio_minutes || data.cardio_distance) {
         setHasCardio(true)
         setCardioType(data.cardio_type || '')
         setCardioMinutes(data.cardio_minutes ? String(data.cardio_minutes) : '')
+        setCardioDistance(data.cardio_distance ? String(data.cardio_distance) : '')
       }
 
       const formattedLogs: EditableLog[] = (data.workout_logs || [])
@@ -128,7 +131,6 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
   const handleSaveChanges = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    setSavingText('Salvando alterações...')
 
     try {
       if (deletedLogIds.length > 0) {
@@ -159,15 +161,20 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
       }
 
       const parsedMinutes = parseInt(cardioMinutes, 10)
+      const parsedDistance = parseFloat(cardioDistance.replace(',', '.'))
+
       const cardioPayload =
         hasCardio && cardioType.trim() && parsedMinutes > 0
           ? {
               cardio_type: cardioType.trim(),
               cardio_minutes: parsedMinutes,
+              cardio_distance:
+                !Number.isNaN(parsedDistance) && parsedDistance > 0 ? parsedDistance : null,
             }
           : {
               cardio_type: null,
               cardio_minutes: null,
+              cardio_distance: null,
             }
 
       const { error: sessionError } = await supabase
@@ -176,7 +183,6 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
         .eq('id', sessionId)
       if (sessionError) throw sessionError
 
-      setSavingText('Alterações salvas!')
       router.replace('/history')
       router.refresh()
     } catch (err: any) {
@@ -186,7 +192,7 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
     }
   }
 
-  if (loading) return <PageSkeleton variant="form"/>
+  if (loading) return <PageSkeleton variant="form" />
 
   const groupedExercises = logs.reduce((acc, log) => {
     if (!acc[log.exercise_id]) {
@@ -198,7 +204,6 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative overflow-hidden">
-      
       <header className="h-18 bg-background/85 backdrop-blur-xl border-b border-border sticky top-0 z-30">
         <div className="max-w-xl mx-auto px-5 h-full flex items-center gap-3">
           <Link
@@ -380,25 +385,41 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
                   })}
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <input
-                    type="text"
-                    value={cardioType}
-                    onChange={(e) => setCardioType(e.target.value)}
-                    placeholder="Qual cardio? (Ex: Esteira)"
-                    className="flex-1 px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-bold text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
-                  />
-                  <div className="relative w-28 shrink-0">
+                <input
+                  type="text"
+                  value={cardioType}
+                  onChange={(e) => setCardioType(e.target.value)}
+                  placeholder="Qual cardio? (Ex: Esteira)"
+                  className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-bold text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
+                />
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="relative">
                     <input
                       type="number"
                       min="1"
                       value={cardioMinutes}
                       onChange={(e) => setCardioMinutes(e.target.value)}
                       placeholder="20"
-                      className="w-full px-3 py-2.5 pr-10 bg-background border border-border rounded-2xl text-center metric-numeral text-sm text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
+                      className="w-full px-3 py-2.5 pr-11 bg-background border border-border rounded-2xl text-center metric-numeral text-sm text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-text-secondary">
                       min
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      value={cardioDistance}
+                      onChange={(e) => setCardioDistance(e.target.value)}
+                      placeholder="Opcional"
+                      className="w-full px-3 py-2.5 pr-10 bg-background border border-border rounded-2xl text-center metric-numeral text-sm text-text-primary placeholder:text-text-secondary/40 focus:border-accent outline-none"
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-text-secondary">
+                      km
                     </span>
                   </div>
                 </div>
@@ -419,8 +440,14 @@ export default function EditSessionForm({ sessionId }: { sessionId: string }) {
                 disabled={saving}
                 className="w-full py-4 px-6 bg-accent text-[#030407] rounded-full font-black text-base flex justify-center items-center gap-2 hover:brightness-110 active:scale-[0.98] shadow-neon transition-all disabled:opacity-60 cursor-pointer"
               >
-                <Save className="w-5 h-5" />
-                Salvar Alterações
+                {saving ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <Save className="w-5 h-5" />
+                    Salvar Alterações
+                  </>
+                )}
               </button>
             </div>
           </div>

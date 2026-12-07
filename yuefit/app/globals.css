@@ -294,3 +294,15 @@
 .delay-100 { animation-delay: 80ms; }
 .delay-200 { animation-delay: 160ms; }
 .delay-300 { animation-delay: 240ms; }
+
+@keyframes timer-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2.5px) rotate(-0.5deg); }
+  40% { transform: translateX(2.5px) rotate(0.5deg); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+.animate-timer-shake {
+  animation: timer-shake 0.35s ease-in-out infinite;
+}

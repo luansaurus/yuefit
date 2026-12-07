@@ -14,7 +14,7 @@ export async function getCompletedSessions(
   const { data: rawSessions } = await supabase
     .from('workout_sessions')
     .select(`
-      id, user_id, custom_name, cardio_type, cardio_minutes, photo_path, started_at, completed_at,
+      id, user_id, custom_name, cardio_type, cardio_minutes, cardio_distance, photo_path, started_at, completed_at,
       workouts (
         name,
         workout_exercises ( exercise_id, notes )

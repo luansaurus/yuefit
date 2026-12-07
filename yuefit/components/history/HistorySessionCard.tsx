@@ -177,6 +177,7 @@ export default function HistorySessionCard({
             </span>
             <span className="metric-numeral text-xs text-accent">
               {session.cardio_minutes} min
+              {session.cardio_distance ? ` • ${session.cardio_distance} km` : ''}
             </span>
           </div>
         )}

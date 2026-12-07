@@ -66,6 +66,7 @@ export function useWorkoutSession(workoutId: string) {
   const [hasCardio, setHasCardio] = useState(false)
   const [cardioType, setCardioType] = useState('')
   const [cardioMinutes, setCardioMinutes] = useState('')
+  const [cardioDistance, setCardioDistance] = useState('')
 
   useEffect(() => {
     let active = true
@@ -452,14 +453,20 @@ export function useWorkoutSession(workoutId: string) {
         completed_at: string
         cardio_type?: string
         cardio_minutes?: number
+        cardio_distance?: number | null
       } = {
         completed_at: new Date().toISOString(),
       }
 
       const parsedMinutes = parseInt(cardioMinutes, 10)
+      const parsedDistance = parseFloat(cardioDistance.replace(',', '.'))
+
       if (hasCardio && cardioType.trim() && parsedMinutes > 0) {
         updatePayload.cardio_type = cardioType.trim()
         updatePayload.cardio_minutes = parsedMinutes
+        if (!Number.isNaN(parsedDistance) && parsedDistance > 0) {
+          updatePayload.cardio_distance = parsedDistance
+        }
       }
 
       const { error: sessionError } = await supabase
@@ -521,6 +528,8 @@ export function useWorkoutSession(workoutId: string) {
     setCardioType,
     cardioMinutes,
     setCardioMinutes,
+    cardioDistance,
+    setCardioDistance,
     handleStartWorkout,
     handleCancelWorkout,
     handleFinishWorkout,
