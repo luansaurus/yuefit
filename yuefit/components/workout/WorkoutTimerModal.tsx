@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Pause, Play, RotateCcw, Timer, Watch, X } from 'lucide-react'
+import { useWakeLock } from '@/hooks/useWakeLock'
 
 type Mode = 'timer' | 'stopwatch'
 
@@ -31,6 +32,7 @@ export default function WorkoutTimerModal({ isOpen, onClose }: WorkoutTimerModal
   const [goalReached, setGoalReached] = useState(false)
 
   const vibratedRef = useRef(false)
+  useWakeLock(isOpen && isRunning)
 
   useEffect(() => {
     setMounted(true)
