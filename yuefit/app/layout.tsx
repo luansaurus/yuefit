@@ -23,10 +23,10 @@ export const metadata: Metadata = {
   title: 'YueFit | Track Your Progress',
   description: 'Aplicativo de treinos e rotinas',
   appleWebApp: {
-    capable: true,
-    title: 'YueFit',
-    statusBarStyle: 'black',
-  },
+  capable: true,
+  title: 'YueFit',
+  statusBarStyle: 'black',
+},
   formatDetection: {
     telephone: false,
   },
