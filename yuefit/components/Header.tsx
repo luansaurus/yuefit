@@ -10,6 +10,7 @@ import HelpButton from './HelpButton'
 import FloatingQuickBar from './navigation/FloatingQuickBar'
 import QuickActionSheet from './navigation/QuickActionSheet'
 import WeightModal from './measurements/WeightModal'
+import WorkoutTimerModal from './workout/WorkoutTimerModal'
 import { NAV_ITEMS, isNavRouteActive } from './navigation/navItems'
 
 export default function Header() {
@@ -19,6 +20,7 @@ export default function Header() {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [weightModalOpen, setWeightModalOpen] = useState(false)
+  const [timerModalOpen, setTimerModalOpen] = useState(false)
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
@@ -29,6 +31,11 @@ export default function Header() {
   const handleOpenWeightModal = () => {
     setMenuOpen(false)
     setWeightModalOpen(true)
+  }
+
+  const handleOpenTimerModal = () => {
+    setMenuOpen(false)
+    setTimerModalOpen(true)
   }
 
   return (
@@ -105,11 +112,17 @@ export default function Header() {
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
         onOpenWeightModal={handleOpenWeightModal}
+        onOpenTimerModal={handleOpenTimerModal}
       />
 
       {weightModalOpen && (
         <WeightModal onClose={() => setWeightModalOpen(false)} />
       )}
+
+      <WorkoutTimerModal
+        isOpen={timerModalOpen}
+        onClose={() => setTimerModalOpen(false)}
+      />
 
       <FloatingQuickBar
         menuOpen={menuOpen}

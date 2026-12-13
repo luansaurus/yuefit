@@ -306,3 +306,10 @@
 .animate-timer-shake {
   animation: timer-shake 0.35s ease-in-out infinite;
 }
+
+@supports (padding-top: env(safe-area-inset-top)) {
+  header.sticky {
+    padding-top: env(safe-area-inset-top);
+    height: calc(4.5rem + env(safe-area-inset-top));
+  }
+}

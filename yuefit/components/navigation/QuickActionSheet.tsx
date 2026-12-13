@@ -2,12 +2,13 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowUpRight, Dumbbell, FolderPlus, Scale, X } from 'lucide-react'
+import { ArrowUpRight, Dumbbell, FolderPlus, Scale, Timer, X } from 'lucide-react'
 
 type QuickActionSheetProps = {
   isOpen: boolean
   onClose: () => void
   onOpenWeightModal: () => void
+  onOpenTimerModal: () => void
 }
 
 const LINK_ACTIONS = [
@@ -31,6 +32,7 @@ export default function QuickActionSheet({
   isOpen,
   onClose,
   onOpenWeightModal,
+  onOpenTimerModal,
 }: QuickActionSheetProps) {
   useEffect(() => {
     if (!isOpen) return
@@ -98,6 +100,28 @@ export default function QuickActionSheet({
             </Link>
           )
         })}
+
+        <button
+          type="button"
+          onClick={onOpenTimerModal}
+          className="w-full text-left group flex items-center justify-between gap-3 p-3 rounded-2xl bg-surface-hover/70 hover:bg-surface-hover border border-border hover:border-white/15 transition-all cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-white/10 text-accent flex items-center justify-center shrink-0">
+              <Timer className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-heading font-bold text-text-primary truncate">
+                Timer / Cronômetro
+              </p>
+              <p className="text-[11px] text-text-secondary truncate">
+                Contagem regressiva ou progressiva
+              </p>
+            </div>
+          </div>
+
+          <ArrowUpRight className="w-4 h-4 text-text-secondary group-hover:text-accent transition-colors shrink-0" />
+        </button>
 
         <button
           type="button"
