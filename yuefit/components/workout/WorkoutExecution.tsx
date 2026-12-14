@@ -21,6 +21,8 @@ import ExerciseCard from './ExerciseCard'
 import CancelWorkoutModal from './CancelWorkoutModal'
 import WorkoutTimerModal from './WorkoutTimerModal'
 import CardioModal from './CardioModal'
+import { Music2 } from 'lucide-react' // junto com os outros ícones
+import { useSpotify } from '@/contexts/SpotifyContext'
 
 export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const {
@@ -58,7 +60,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     toggleUnlockSet,
     moveExercise,
   } = useWorkoutSession(workoutId)
-
+const { connected: spotifyConnected, setPanelOpen: setSpotifyPanelOpen } = useSpotify()
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [showTimerModal, setShowTimerModal] = useState(false)
@@ -166,6 +168,19 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
           setCardioDistance('')
         }}
       />
+      <button
+  type="button"
+  onClick={() => setSpotifyPanelOpen(true)}
+  title="Spotify"
+  aria-label="Abrir player Spotify"
+  className={`p-3.5 rounded-full border active:scale-95 transition-all cursor-pointer shrink-0 ${
+    spotifyConnected
+      ? 'bg-[#1DB954]/15 border-[#1DB954]/40 text-[#1DB954]'
+      : 'bg-surface border-border text-text-secondary hover:text-text-primary'
+  }`}
+>
+  <Music2 className="w-5 h-5" />
+</button>
 
       <div className="relative z-10">
         <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30">

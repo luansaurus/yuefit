@@ -3,8 +3,11 @@ import { Plus_Jakarta_Sans, Space_Grotesk } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ToastProvider } from '@/contexts/ToastContext'
+import { SpotifyProvider } from '@/contexts/SpotifyContext'
 import NavigationLoader from '@/components/NavigationLoader'
 import PwaRegister from '@/components/PwaRegister'
+import SpotifyMiniBar from '@/components/spotify/SpotifyMiniBar'
+import SpotifyPanel from '@/components/spotify/SpotifyPanel'
 import './globals.css'
 
 const jakarta = Plus_Jakarta_Sans({
@@ -50,7 +53,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <PwaRegister />
         <NavigationLoader />
         <ToastProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <SpotifyProvider>
+              {children}
+              <SpotifyMiniBar />
+              <SpotifyPanel />
+            </SpotifyProvider>
+          </AuthProvider>
         </ToastProvider>
       </body>
     </html>

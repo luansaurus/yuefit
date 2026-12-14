@@ -34,7 +34,11 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
   const isAuthRoute = pathname.startsWith('/login')
-  const isPublicRoute = pathname === '/' || isAuthRoute || pathname.startsWith('/auth')
+  const isPublicRoute =
+    pathname === '/' ||
+    isAuthRoute ||
+    pathname.startsWith('/auth') ||
+    pathname.startsWith('/api/spotify')
 
   // Se NÃO estiver logado e tentar acessar uma rota interna protegida
   if (!user && !isPublicRoute) {
